@@ -1,6 +1,6 @@
 # Results ready for the demo (2026-10-27)
 
-Short version for the operator/judges. Details: `docs/COUNTS.md`, `docs/JOURNAL.md`
+Short version for the operator. Details: `docs/COUNTS.md`, `docs/JOURNAL.md`
 (Sessions 7–9), `docs/count_bounds.benchmark.txt`.
 
 ## What changed

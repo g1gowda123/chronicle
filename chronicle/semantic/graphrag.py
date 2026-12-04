@@ -1,7 +1,7 @@
 """Two-stage GraphRAG: serialise a 2-hop subgraph, then answer with citations.
 
 Role B owns graph retrieval.  This module accepts either a live NetworkX graph
-or the serialised payload documented in ``docs/ROLE_C.md`` and produces a
+or the serialised payload documented in ``docs/SEMANTICS.md`` and produces a
 grounded, timestamped answer.  When no local LLM is reachable it falls back to a
 deterministic template that still cites the graph.
 """

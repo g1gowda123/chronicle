@@ -1,19 +1,16 @@
-# Chronicle Notice Board
+# Chronicle backlog
 
 **Last synced:** 2026-10-27
 **Source of truth for scope:** `docs/chronicle-spec-condensed.tex` + current code  
-**Detailed status / history:** [`TEAM_STATUS.md`](TEAM_STATUS.md)
+**Detailed status / history:** [`PROGRESS.md`](PROGRESS.md)
 
-This is the working board for the team. Pick one `READY` task, change its owner
-to your name, move it to `IN PROGRESS`, and open a small PR. Keep one task per
-PR so parallel work does not collide.
+This is the working backlog for planned work. Pick one `READY` task, move it
+to `IN PROGRESS`, and keep one task per change so work does not collide.
 
 ## How to use this board
 
-1. Pick the highest-priority `READY` task that does not overlap your current files.
-2. Claim it by editing the task card:
-   - `Status: READY` → `IN PROGRESS (your name)`
-   - `Owner: unclaimed` → your name
+1. Pick the highest-priority `READY` task that does not overlap current work.
+2. Start it by editing the task card: `Status: READY` → `IN PROGRESS`.
 3. Work only inside the listed files unless the task says otherwise.
 4. Run the verification commands in the task before marking it `DONE`.
 5. Move the card to **Done** with the commit hash.
@@ -22,7 +19,7 @@ PR so parallel work does not collide.
 
 | Priority | Meaning |
 | --- | --- |
-| `P0` | Demo blocker / correctness bug. Do before judges or recording. |
+| `P0` | Demo blocker / correctness bug. Do before demos or recording. |
 | `P1` | Important quality or feature gap. Do after P0. |
 | `P2` | Polish / stretch. Safe to leave. |
 
@@ -37,41 +34,41 @@ PR so parallel work does not collide.
 | Demo / docs | `docs/`, `chronicle.sh`, `run_dashboard.py` | runtime code |
 
 > **Coordination rule:** `chronicle/integration.py` is shared by every lane.
-> Announce edits there before starting. Additive changes only.
+> Keep changes there additive and covered by tests.
 
 ---
 
 ## Board summary
 
-| ID | Pri | Task | Lane | Status | Owner |
-| --- | --- | --- | --- | --- | --- |
-| NB-01 | P0 | Clickable citations seek the video | UI | READY | unclaimed |
-| NB-02 | P0 | Show the evidence frame under each answer | UI | READY | unclaimed |
-| NB-03 | P0 | Grounding / rejection provenance in the query panel | UI | READY | unclaimed |
-| NB-04 | P0 | Demo preflight script and checklist | Ops | DONE | opencode (AI) |
-| NB-05 | P0 | Verify every bundled source end to end | QA | DONE | opencode (AI) |
-| NB-06 | P0 | Real-clip evidence images for demo answers | Perception | DONE | opencode (AI) |
-| NB-07 | P1 | Label the HoloLens action timeline and run the scorer | Semantic | DONE | opencode (AI) |
-| NB-19 | P1 | Re-run HoloAssist action timeline with Florence-2 captions | Semantic | READY | unclaimed |
-| NB-08 | P1 | Calibrate action thresholds against real labels | Semantic | DONE | opencode (AI) |
-| NB-09 | P1 | Review drawer for rejected / ambiguous actions | UI | READY | unclaimed |
-| NB-10 | P1 | Tune consolidation on the living-room clip | Graph | IN PROGRESS | opencode (AI) |
-| NB-20 | P1 | Add living-room furniture labels and stop armchair/sofa conflation | Graph / Perception | READY | unclaimed |
-| NB-11 | P1 | Reduce per-frame support/SQLite write cost | Graph | DONE | opencode (AI) |
-| NB-12 | P1 | Add appearance attributes to the spec + evaluation | Docs / Semantic | DONE | opencode (AI) |
-| NB-13 | P2 | Retire or clearly separate the duplicate dashboard | UI / Docs | DONE | opencode (AI) |
-| NB-14 | P2 | Search and filter actions / transitions | UI | READY | unclaimed |
-| NB-15 | P2 | Colour filter dropdown for entities | UI | READY | unclaimed |
-| NB-16 | P2 | Export evidence frames with the snapshot | UI / Integration | READY | unclaimed |
-| NB-17 | P2 | Responsive and accessibility pass | UI | READY | unclaimed |
-| NB-18 | P1 | Reduce the pre-grasp PICK_UP false positive | Semantic | DONE | opencode (AI) |
+| ID | Pri | Task | Lane | Status |
+| --- | --- | --- | --- | --- |
+| NB-01 | P0 | Clickable citations seek the video | UI | READY |
+| NB-02 | P0 | Show the evidence frame under each answer | UI | READY |
+| NB-03 | P0 | Grounding / rejection provenance in the query panel | UI | READY |
+| NB-04 | P0 | Demo preflight script and checklist | Ops | DONE |
+| NB-05 | P0 | Verify every bundled source end to end | QA | DONE |
+| NB-06 | P0 | Real-clip evidence images for demo answers | Perception | DONE |
+| NB-07 | P1 | Label the HoloLens action timeline and run the scorer | Semantic | DONE |
+| NB-19 | P1 | Re-run HoloAssist action timeline with Florence-2 captions | Semantic | READY |
+| NB-08 | P1 | Calibrate action thresholds against real labels | Semantic | DONE |
+| NB-09 | P1 | Review drawer for rejected / ambiguous actions | UI | READY |
+| NB-10 | P1 | Tune consolidation on the living-room clip | Graph | IN PROGRESS |
+| NB-20 | P1 | Add living-room furniture labels and stop armchair/sofa conflation | Graph / Perception | READY |
+| NB-11 | P1 | Reduce per-frame support/SQLite write cost | Graph | DONE |
+| NB-12 | P1 | Add appearance attributes to the spec + evaluation | Docs / Semantic | DONE |
+| NB-13 | P2 | Retire or clearly separate the duplicate dashboard | UI / Docs | DONE |
+| NB-14 | P2 | Search and filter actions / transitions | UI | READY |
+| NB-15 | P2 | Colour filter dropdown for entities | UI | READY |
+| NB-16 | P2 | Export evidence frames with the snapshot | UI / Integration | READY |
+| NB-17 | P2 | Responsive and accessibility pass | UI | READY |
+| NB-18 | P1 | Reduce the pre-grasp PICK_UP false positive | Semantic | DONE |
 
 ---
 
 ## P0 — demo blockers
 
 ### NB-01 · Clickable citations seek the video
-- **Status:** READY · **Owner:** unclaimed · **Lane:** UI
+- **Status:** READY · **Lane:** UI
 - **Why:** the spec promises “the citation is clickable and seeks the video to
   16.4 s”. The operator dashboard currently prints citation times as text only.
 - **Scope:**
@@ -85,7 +82,7 @@ PR so parallel work does not collide.
 - **Spec:** §Query; §Ten-minute demo script step 2.
 
 ### NB-02 · Show the evidence frame under each answer
-- **Status:** READY · **Owner:** unclaimed · **Lane:** UI
+- **Status:** READY · **Lane:** UI
 - **Why:** `ChronicleRuntime._answer_frame()` already produces a supporting
   still frame, but the dashboard ignores `RuntimeAnswer.frame`.
 - **Scope:**
@@ -98,9 +95,9 @@ PR so parallel work does not collide.
 - **Spec:** §Query, evidence frame paragraph.
 
 ### NB-03 · Grounding / rejection provenance in the query panel
-- **Status:** READY · **Owner:** unclaimed · **Lane:** UI
+- **Status:** READY · **Lane:** UI
 - **Why:** `RuntimeAnswer` exposes `grounded`, `source`, `method` and citations,
-  but the UI only shows the answer text and a metadata string. Judges cannot
+  but the UI only shows the answer text and a metadata string. Operators cannot
   see when an answer is ungrounded or came from a fallback.
 - **Scope:**
   - Add a grounded / ungrounded / fallback badge.
@@ -116,7 +113,7 @@ PR so parallel work does not collide.
 ## P1 — quality and correctness
 
 ### NB-19 · Re-run HoloAssist action timeline with Florence-2 captions
-- **Status:** READY · **Owner:** unclaimed · **Lane:** Semantic
+- **Status:** READY · **Lane:** Semantic
 - **Why:** NB-07 labelled the timeline and scored the production run. The
   timestamps are excellent (mean |Δt| 0.06 s) but every prediction is
   `PICK_UP` because Florence-2 is unavailable and `StubCaptioner` emits
@@ -130,7 +127,7 @@ PR so parallel work does not collide.
     --tolerance 2.2 --ignore-entity
   ```
 - **Files:** `chronicle/semantic/florence.py`, `docs/action_timeline.holoassist.report.json`,
-  `docs/PERCEPTION.md`, `docs/TEAM_STATUS.md`
+  `docs/PERCEPTION.md`, `docs/PROGRESS.md`
 - **Acceptance:** at least `PUT_DOWN`, `INSERT_INTO` and `REMOVE_FROM` appear
   in predictions; document the new precision/recall and any threshold change.
   If the VLM is still unavailable, record the blocker and stop claiming action
@@ -138,7 +135,7 @@ PR so parallel work does not collide.
 - **Spec:** §Quality; §Ten-minute demo script step 5.
 
 ### NB-09 · Review drawer for rejected / ambiguous actions
-- **Status:** READY · **Owner:** unclaimed · **Lane:** UI
+- **Status:** READY · **Lane:** UI
 - **Why:** rejected actions are currently only visible in telemetry. The
   suggestions note asks for a review queue with strip preview.
 - **Scope:** list rejected actions with reason, confidence, caption and clip
@@ -148,9 +145,9 @@ PR so parallel work does not collide.
 - **Spec:** §Quality (verification queue); SUGGESTIONS 5.2.
 
 ### NB-10 · Tune consolidation on the living-room clip
-- **Status:** IN PROGRESS (opencode AI) · **Owner:** opencode (AI) · **Lane:** Graph
+- **Status:** IN PROGRESS · **Lane:** Graph
 - **Started:** 2026-10-27 · **Branch:** `task/nb-10-furniture-support-mapping` · **Partial commit:** `689f471`
-- **Why:** the “done when” bar for Role B is one anchor per physical sofa after
+- **Why:** the “done when” bar for memory is one anchor per physical sofa after
   replaying the living-room clip.
 - **Scope:** run the clip, inspect `memory.stats()["merges"]`, tune association
   and merge gates if duplicates remain; add a regression fixture.
@@ -165,10 +162,10 @@ PR so parallel work does not collide.
   as a sofa and a 0.1 s detection survives the two-hit gate; consolidation
   correctly refuses to merge co-visible boxes. That label/fixture work is
   **NB-20**; NB-10 is not done until the sofa count is right.
-- **Spec:** §Data model; TEAM_STATUS Role B “Done when”.
+- **Spec:** §Data model; `PROGRESS.md`, memory “Done when”.
 
 ### NB-20 · Add living-room furniture labels and stop armchair/sofa conflation
-- **Status:** READY · **Owner:** unclaimed · **Lane:** Graph / Perception
+- **Status:** READY · **Lane:** Graph / Perception
 - **Why:** NB-10 removed support duplicates, but the living-room clip still
   yields six `sofa` anchors for one sofa + one armchair. YOLO-World sees the
   armchair as `sofa`, and two-hit confirmation lets a 0.1 s detection through.
@@ -181,14 +178,14 @@ PR so parallel work does not collide.
   `tests/test_consolidation.py`, `docs/PERCEPTION.md`
 - **Acceptance:** replaying the living-room clip leaves one anchor per physical
   sofa and one per armchair; the co-visible two-sofa test still passes.
-- **Spec:** §Data model; TEAM_STATUS Role B “Done when”.
+- **Spec:** §Data model; `PROGRESS.md`, memory “Done when”.
 
 ---
 
 ## P2 — polish
 
 ### NB-14 · Search and filter actions / transitions
-- **Status:** READY · **Owner:** unclaimed · **Lane:** UI
+- **Status:** READY · **Lane:** UI
 - **Why:** tables only paginate; real episodes can have hundreds of rows.
 - **Scope:** add text filter and action-type/state filters to the Actions and
   Timeline tabs.
@@ -197,9 +194,9 @@ PR so parallel work does not collide.
 - **Spec:** §Interfaces, dashboard purpose.
 
 ### NB-15 · Colour filter dropdown for entities
-- **Status:** READY · **Owner:** unclaimed · **Lane:** UI
+- **Status:** READY · **Lane:** UI
 - **Why:** the entity filter is free-text; a colour dropdown makes the new
-  appearance data discoverable for judges.
+  appearance data discoverable for operators.
 - **Scope:** add a colour selector populated from current entity attributes,
   combined with the existing text filter.
 - **Files:** `chronicle/ui/app.py`
@@ -207,7 +204,7 @@ PR so parallel work does not collide.
 - **Spec:** appearance attributes feature.
 
 ### NB-16 · Export evidence frames with the snapshot
-- **Status:** READY · **Owner:** unclaimed · **Lane:** UI / Integration
+- **Status:** READY · **Lane:** UI / Integration
 - **Why:** snapshots contain the graph but not the still images that support
   answers, so an imported snapshot cannot show evidence.
 - **Scope:** optional `frames` bundle in the export: answer frames keyed by
@@ -219,8 +216,8 @@ PR so parallel work does not collide.
 - **Spec:** §Storage “Export is portable”; §Query evidence frame.
 
 ### NB-17 · Responsive and accessibility pass
-- **Status:** READY · **Owner:** unclaimed · **Lane:** UI
-- **Why:** current layout is tuned for 1440 px; judges may use a laptop or
+- **Status:** READY · **Lane:** UI
+- **Why:** current layout is tuned for 1440 px; operators may use a laptop or
   projector.
 - **Scope:** verify 1280/1440/1920 px; keyboard focus for query and tabs;
   sufficient contrast for muted text; labels for icon-only buttons.
@@ -254,12 +251,12 @@ PR so parallel work does not collide.
 
 - **Branch:** `task/nb-13-dashboard-docs` · **Commit:** `40f2700`
 - **Canonical:** `./chronicle.sh start` / `chronicle serve` on `:8080`
-  (operator dashboard, live A→B→C, preflight, spec demo).
+  (operator dashboard, live perception→memory→semantic, preflight, spec demo).
 - **Optional:** `./chronicle.sh mission` / `python run_dashboard.py` on `:8081`
   (standalone zine mission control; demo replay, JSONL/SQLite producers, live
   `POST /api/ingest`). Never required for the operator walkthrough.
 - **Docs:** `README.md`, `docs/INTEGRATION.md#two-dashboards-one-canonical-entry-point`,
-  `docs/DEMO_PREFLIGHT.md`, `docs/TEAM_STATUS.md`.
+  `docs/DEMO_PREFLIGHT.md`, `docs/PROGRESS.md`.
 
 ### NB-11 details
 
@@ -270,7 +267,7 @@ PR so parallel work does not collide.
 - **Measured:** walking clip, 180 frames / 3 entities: entity upserts
   **172 → 59** (66 % fewer); in-memory snapshot unchanged.
 - **Regression:** `tests/test_graph_storage.py::test_entity_and_support_writes_are_throttled`.
-- **Docs:** `docs/ROLE_B.md` documents the projection cadence.
+- **Docs:** `docs/MEMORY.md` documents the projection cadence.
 
 ### NB-12 details
 
@@ -281,8 +278,8 @@ PR so parallel work does not collide.
   thresholds, colour stability) and rebuilt the PDF.
 - **Evaluation:** added colour, size, describe and missing-appearance cases;
   `chronicle.semantic.evaluation` is now **13/13, 100 % citation precision**.
-- **Docs:** updated `README.md`, `docs/ROLE_C.md`, `docs/SUGGESTIONS.txt`,
-  `docs/TEAM_STATUS.md` and `tests/test_evaluation.py` from 9 to 13 cases.
+- **Docs:** updated `README.md`, `docs/SEMANTICS.md`, `docs/SUGGESTIONS.txt`,
+  `docs/PROGRESS.md` and `tests/test_evaluation.py` from 9 to 13 cases.
 - **Acceptance:** `docs/build-spec.sh` exits 0; evaluation passes with the new
   cases.
 
@@ -295,7 +292,7 @@ PR so parallel work does not collide.
 - **Result:** real-label calibration is now 19 labels, 14 accepted, 5 correct
   rejections, **precision 1.000 / recall 1.000**; thresholds unchanged
   (`PICK_UP` 0.74). This is a phrasing fix, not a cutoff change.
-- **Docs/tests:** `docs/CALIBRATION.md`, `docs/ROLE_C.md`, report JSON,
+- **Docs/tests:** `docs/CALIBRATION.md`, `docs/SEMANTICS.md`, report JSON,
   `tests/test_actions.py` (negation + true action with "without dropping") and
   `tests/test_calibration.py` (PICK_UP precision/recall).
 
@@ -404,30 +401,29 @@ For UI tasks also:
 
 ---
 
-## Claim template
+## Task start template
 
-Copy this into the task card when you start:
+Copy this into the task card when starting:
 
 ```text
-Status: IN PROGRESS (<name>)
-Owner: <name>
+Status: IN PROGRESS
 Started: <date>
 Branch: <branch>
 Notes:
 - ...
 ```
 
-## AI-agent handoff template
+## Task handoff template
 
-When handing a task to another agent, paste the task card and this guardrail:
+When handing a task to another session or agent, paste the task card and this guardrail:
 
 ```text
 Repository: /home/g1/projects/chronicle
 Task: <NB-ID and title>
-Read: docs/NOTICE_BOARD.md, docs/TEAM_STATUS.md, and the task's listed files.
+Read: docs/BACKLOG.md, docs/PROGRESS.md, and the task's listed files.
 Scope: only edit the files listed in the task card; all other changes must be additive.
 Before finishing: run `.venv/bin/pytest -q`, `.venv/bin/python -m unittest discover -s tests`,
 and `.venv/bin/ruff check chronicle tests`.
 Report: commit hash, files changed, tests run, and any remaining risk.
-Do not revert another teammate's uncommitted work.
+Do not revert uncommitted work.
 ```

@@ -1,10 +1,10 @@
-# Role A — Perception & Kinematics
+# Perception & Kinematics
 
 This document covers the perception layer only: ingesting video, gating camera
 motion, detecting open-vocabulary objects and hands, tracking identities,
 qualifying hand/object contact over time, and emitting structured clips plus
 telemetry. The lifecycle state machine, graph, VLM-verification and UI layers
-(Roles B/C/D) are intentionally **not** part of this package.
+(memory, semantic verification and dashboard) are intentionally **not** part of this package.
 
 ## What is implemented
 
@@ -19,7 +19,7 @@ telemetry. The lifecycle state machine, graph, VLM-verification and UI layers
 | Temporal memory | 30-frame downscaled RAM ring buffer, pre/post-roll interaction clips, 1×3 composites | `chronicle/perception/clip_buffer.py` |
 | Orchestration | Single-threaded `PerceptionPipeline`, background `PerceptionStream` | `chronicle/perception/pipeline.py`, `stream.py` |
 | Telemetry | Category-tagged events, fan-out bus, console printer | `chronicle/perception/telemetry.py` |
-| Shared contract | Plain dataclasses consumed by B/C/D | `chronicle/types.py` |
+| Shared contract | Plain dataclasses consumed by memory, semantic and dashboard | `chronicle/types.py` |
 
 The tracker is **ByteTrack-style**, not a byte-for-byte port: it uses the same
 two-stage high/low confidence matching idea and Hungarian assignment, and adds
@@ -180,7 +180,7 @@ matches the specification's console format. Categories are `PERCEPTION`,
 [CLIP] t= 19.10s keys #3 hand=right 30 frames trigger=fingertip+ios -> runs/clips/clip_0001_t000018900.jpg
 ```
 
-## Integration for Roles B/C/D
+## Integration for the memory, semantic and dashboard packages
 
 ```python
 from queue import Queue
@@ -193,7 +193,7 @@ bus = TelemetryBus()
 pipeline = PerceptionPipeline(
     PerceptionConfig(),
     telemetry_sink=bus.publish,
-    on_clip=vlm_queue.put,  # Role C worker: semantic.verify_interaction(clip)
+    on_clip=vlm_queue.put,  # semantic engine worker: semantic.verify_interaction(clip)
     output_jsonl="runs/session.jsonl",
     clips_dir="runs/clips",
 )
@@ -202,7 +202,7 @@ queue = bus.subscribe()  # UI can drain with TelemetryBus.drain(queue)
 for result in pipeline.iter_results("session.mp4"):
     for event in result.interaction_events:
         if event.kind == "start":
-            ...  # state machine transition (Role B)
+            ...  # state machine transition (memory)
     for clip in result.clips:
         ...  # optional synchronous path; on_clip is the queue-friendly hook
 ```
@@ -222,13 +222,13 @@ Map them back to source coordinates by the scale stored implicitly in
 
 ### Recommended integration boundaries
 
-- Role B owns object lifecycle and should consume `TrackedObject`,
-  `InteractionObservation` and `InteractionEvent`; Role A does **not** mutate
+- Memory owns object lifecycle and should consume `TrackedObject`,
+  `InteractionObservation` and `InteractionEvent`; perception does **not** mutate
   object states.
-- Role C owns semantic verification and should consume `InteractionClip`
-  (composite + frames + metadata); Role A does **not** call a VLM.
-- Role D owns visualization and should consume `TelemetryEvent` and
-  `FrameResult`; Role A does not persist a graph or expose a web UI.
+- The semantic engine owns verification and should consume `InteractionClip`
+  (composite + frames + metadata); perception does **not** call a VLM.
+- The dashboard owns visualization and should consume `TelemetryEvent` and
+  `FrameResult`; perception does not persist a graph or expose a web UI.
 
 ## Configuration
 
@@ -258,7 +258,7 @@ from the prototype is not included; tune per camera.
 
 ### Furniture routing on the living-room clip
 
-Role A emits short-lived `support-sofa-N`/`support-table-N` candidates; Role B
+Perception emits short-lived `support-sofa-N`/`support-table-N` candidates; memory
 owns the durable `anchor:*` nodes. NB-10 now routes furniture *before* creating
 support anchors and maps a support box onto a confirmed furniture anchor with
 `FurnitureRegistry.match_surface()`. On a fresh full `play` replay this reduced
@@ -509,7 +509,7 @@ selection order.
 - OpenCLIP is optional; without it, Re-ID uses the colour descriptor and
   spatial continuity.
 - Hand landmarks are frame-local (MediaPipe VIDEO mode provides temporal
-  tracking internally, but Role A does not run a separate hand tracker).
+  tracking internally, but perception does not run a separate hand tracker).
 - The tracker smooths boxes and velocities; it does not implement a Kalman
   filter or full ByteTrack motion model.
 - Motion estimation assumes a mostly static background; a scene filled by

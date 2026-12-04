@@ -1,19 +1,19 @@
 # Integration runtime (`chronicle.integration`)
 
 `ChronicleRuntime` is the single façade the dashboard, CLI and demos use. It
-wires the three role-owned layers together without changing their public APIs:
+wires the three pipeline layers together without changing their public APIs:
 
 ```text
-video ──► PerceptionPipeline (Role A)
+video ──► PerceptionPipeline (perception layer)
             │ FrameResult
             ▼
-       ChronicleMemory (Role B) ◄── InteractionClip ──┐
+       ChronicleMemory (memory layer) ◄── InteractionClip ──┐
             │ transitions                              │
             ▼                                          │
-       SemanticEngine (Role C) ── verified actions ────┘
+       SemanticEngine (semantic layer) ── verified actions ────┘
             │ GraphContext / QueryAnswer
             ▼
-       ChronicleRuntime.snapshot() / .ask() ──► NiceGUI (Role D)
+       ChronicleRuntime.snapshot() / .ask() ──► NiceGUI (dashboard layer)
 ```
 
 ## Quick start
@@ -52,8 +52,8 @@ contract but not a process, port, or purpose:
 
 | Entry point | Default port | Purpose | Use for the demo? |
 | --- | ---: | --- | --- |
-| `./chronicle.sh start [source]` / `chronicle serve` | 8080 | **Operator dashboard.** Live A→B→C ingestion, source dropdown, graph/timeline/tables, GraphRAG chat, export/import. | **Yes — canonical.** |
-| `./chronicle.sh mission` / `python run_dashboard.py` | 8081 | **Zine mission control.** Standalone Role D demo/replay surface (`dashboard/`) with demo replay, JSONL replay, SQLite producer or live `POST /api/ingest`. | Optional second screen; never required for the operator walkthrough. |
+| `./chronicle.sh start [source]` / `chronicle serve` | 8080 | **Operator dashboard.** Live perception→memory→semantic ingestion, source dropdown, graph/timeline/tables, GraphRAG chat, export/import. | **Yes — canonical.** |
+| `./chronicle.sh mission` / `python run_dashboard.py` | 8081 | **Zine mission control.** Standalone dashboard demo/replay surface (`dashboard/`) with demo replay, JSONL replay, SQLite producer or live `POST /api/ingest`. | Optional second screen; never required for the operator walkthrough. |
 
 `chronicle serve` is the single entry point for the spec’s ten-minute script. It
 is the only dashboard backed directly by `ChronicleRuntime` and the only one
@@ -64,15 +64,15 @@ live-ingest endpoint, not as a replacement for the operator dashboard.
 
 ## Responsibilities
 
-| Concern | Owner | Runtime behaviour |
+| Concern | Layer | Runtime behaviour |
 | --- | --- | --- |
-| Frames, detections, hands, clips | Role A | `PerceptionPipeline.iter_results()` |
-| Lifecycle, anchors, persistence | Role B | `ChronicleMemory.observe_result()` / `query()` |
-| Action verification, GraphRAG | Role C | `SemanticEngine.verify_interaction()` / `answer_query()` |
-| Rendering, interaction | Role D | reads `snapshot()` and subscribes to `runtime.bus` |
+| Frames, detections, hands, clips | Perception | `PerceptionPipeline.iter_results()` |
+| Lifecycle, anchors, persistence | Memory | `ChronicleMemory.observe_result()` / `query()` |
+| Action verification, GraphRAG | Semantic engine | `SemanticEngine.verify_interaction()` / `answer_query()` |
+| Rendering, interaction | Dashboard | reads `snapshot()` and subscribes to `runtime.bus` |
 
-The runtime does **not** re-implement any role logic. If a behaviour belongs to
-Role A/B/C, fix it in that package and keep the façade thin.
+The runtime does **not** re-implement any layer logic. If a behaviour belongs to
+the perception, memory and semantic packages, fix it in that package and keep the façade thin.
 
 ## Ingestion lifecycle
 
@@ -82,7 +82,7 @@ Role A/B/C, fix it in that package and keep the façade thin.
 4. The queue is drained **after** the frame is observed, so the entity exists
    before `record_action()` resolves `clip.track_id`.
 5. `SemanticEngine.verify_interaction()` returns a strict `ActionVerification`.
-6. Accepted actions become `USER -> entity` action edges in Role B.
+6. Accepted actions become `USER -> entity` action edges in memory.
 7. `snapshot()` is safe to call from the UI thread at any time.
 
 `on_clip` fires before the matching `FrameResult` is yielded. Do not remove the
@@ -94,7 +94,7 @@ queue/drain ordering in `_verify_clip()` unless the pipeline contract changes.
 
 ```python
 {
-  "nodes": [{"id", "label", "group", "zone_id", "title"}],  # Role B graph
+  "nodes": [{"id", "label", "group", "zone_id", "title"}],  # memory graph
   "edges": [{"from", "to", "label", "arrows"}],
   "entities": [{"id", "label", "state", "zone", "anchor", "colour",
                 "colour_hex", "attributes", "appearance", ...}],
@@ -110,7 +110,7 @@ queue/drain ordering in `_verify_clip()` unless the pipeline contract changes.
 }
 ```
 
-`entities[].attributes` holds the Role A appearance facts (dominant colour,
+`entities[].attributes` holds the perception appearance facts (dominant colour,
 swatch, shape, size, texture, brightness, position). `nodes[].attributes` and
 `nodes[].colour_hex` mirror the same facts for the graph, and the entity CSV
 export appends `colour`, `colour_hex` and a JSON `attributes` column.
@@ -140,10 +140,10 @@ surface a notification and leave the current graph untouched.
 
 ## Query normalization
 
-Role B returns `QueryResult.edges` with `src`/`dst`/`t_start`. Role C expects
+Memory returns `QueryResult.edges` with `src`/`dst`/`t_start`. The semantic engine expects
 `GraphContext` facts with `subject`/`relation`/`object_label`/`timestamp`.
 `runtime.graph_context()` performs that translation and de-duplicates facts.
-Keep this adapter here rather than teaching either role about the other's edge
+Keep this adapter here rather than teaching either layer about the other's edge
 shape.
 
 Appearance facts are folded into `GraphContext.attributes`, so GraphRAG can
@@ -156,7 +156,7 @@ ranking, so they list every matching object instead of arbitrarily picking one.
 
 ## Static furniture
 
-Role A's open-vocabulary detector emits sofas, tables and TVs as ordinary
+Perception's open-vocabulary detector emits sofas, tables and TVs as ordinary
 tracks. `ChronicleMemory._route_furniture()` moves labels in
 `STATIC_FURNITURE_LABELS` into `FurnitureRegistry`:
 
@@ -172,8 +172,8 @@ stay two anchors. See `chronicle/graph/furniture.py` and
 `tests/test_furniture.py`.
 
 Known gap: **legacy** duplicate nodes created before this routing (or by a
-detector that changed labels) are not merged yet. Role B owns the graph-level
-consolidation sweep; see `docs/TEAM_STATUS.md`.
+detector that changed labels) are not merged yet. Memory owns the graph-level
+consolidation sweep; see `docs/PROGRESS.md`.
 
 ## Answer evidence frames
 

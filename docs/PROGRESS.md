@@ -1,14 +1,13 @@
-# Team status and role assignments
+# Project progress and component notes
 
 **Updated:** 2026-10-27
-**Integration owner:** dashboard/runtime integration (me)
 **Branch:** `main`
 
 ## TL;DR
 
-The front end is now integrated into the team repo. The prototype dashboard has
-been ported onto the real Role A → Role B → Role C stack, so everyone can keep
-optimising behind a stable UI instead of waiting for a separate Role D branch.
+The front end is now integrated into the repository. The prototype dashboard has
+been ported onto the real perception → memory → semantic engine stack, so development can
+continue behind a stable UI instead of waiting on a separate dashboard branch.
 
 ```bash
 uv sync --extra ui
@@ -23,7 +22,7 @@ embeddings + template GraphRAG). The HoloLens clip is available as
 
 ## What landed in this push
 
-- `chronicle/integration.py` — `ChronicleRuntime`, the A→B→C façade used by the
+- `chronicle/integration.py` — `ChronicleRuntime`, the perception→memory→semantic façade used by the
   CLI, dashboard and demos.
 - `chronicle/ui/` — NiceGUI dashboard: live memory graph, state timeline,
   entity/action tables, video player, GraphRAG chat, pipeline log, LLM status.
@@ -33,7 +32,7 @@ embeddings + template GraphRAG). The HoloLens clip is available as
 - `chronicle/graph/furniture.py` + memory routing — static furniture (sofa,
   table, TV, …) is associated into persistent background anchors instead of
   becoming duplicate foreground entities.
-- `PerceptionPipeline.on_clip` — Role A→Role C clip hand-off with isolated
+- `PerceptionPipeline.on_clip` — perception→semantic engine clip hand-off with isolated
   callback failures.
 - Tests for the runtime seam and furniture association, plus
   `docs/INTEGRATION.md`.
@@ -61,11 +60,11 @@ embeddings + template GraphRAG). The HoloLens clip is available as
   fewer) with the in-memory snapshot unchanged.
 - Added `test_entity_and_support_writes_are_throttled`; focused graph,
   integration and furniture tests pass.
-- Docs: `docs/ROLE_B.md` now explains the projection cadence.
+- Docs: `docs/MEMORY.md` now explains the projection cadence.
 
 ### NB-10 partial — support anchors collapse into durable furniture anchors
 
-- Reordered `ChronicleMemory.observe()` so furniture routing runs before Role A
+- Reordered `ChronicleMemory.observe()` so furniture routing runs before perception
   support anchors are created, and added
   `FurnitureRegistry.match_surface()`. A `support-sofa-N` candidate with the same
   detection box now reuses `anchor:sofa-N` instead of minting a second
@@ -73,7 +72,7 @@ embeddings + template GraphRAG). The HoloLens clip is available as
 - Replayed the living-room clip with production backends:
   **furniture rows dropped from 67 to 18**, and **all `anchor:support-*`
   duplicates disappeared**. The regression test is
-  `test_role_a_support_anchor_reuses_durable_furniture_anchor`.
+  the furniture-anchor regression test.
 - Remaining gap: the clip still has six `sofa` anchors. The video visibly
   contains one sofa and one armchair, but YOLO-World labels the armchair as
   `sofa`, and short detections (`sofa-12`, 0.1 s) still pass the two-hit gate.
@@ -91,8 +90,8 @@ embeddings + template GraphRAG). The HoloLens clip is available as
 - Added four GraphRAG evaluation cases: colour, size, describe and
   missing-appearance. The set is now **13/13, 100 % pass / 100 % citation
   precision**.
-- Updated the evaluation docstring, `docs/ROLE_C.md`, `README.md`,
-  `docs/SUGGESTIONS.txt` and `docs/TEAM_STATUS.md` from 9 to 13 cases.
+- Updated the evaluation docstring, `docs/SEMANTICS.md`, `README.md`,
+  `docs/SUGGESTIONS.txt` and `docs/PROGRESS.md` from 9 to 13 cases.
 - Tests: `tests/test_evaluation.py` asserts the four appearance cases pass and
   that colour answers carry the `APPEARANCE` relation and correct timestamp.
 
@@ -109,7 +108,7 @@ embeddings + template GraphRAG). The HoloLens clip is available as
 - Root cause: Florence-2 is not installed, so `StubCaptioner` returns
   `"the hand grasps the joy-con"` for every strip and the rule classifier can
   only produce `PICK_UP`. Documented in `docs/PERCEPTION.md` and
-  `docs/ROLE_C.md`.
+  `docs/SEMANTICS.md`.
 - Follow-up **NB-19**: rerun with Florence-2 (or a vision LLM) captions and
   re-calibrate. The scorer, label file and commands are ready; only the VLM
   captions are missing.
@@ -152,7 +151,7 @@ embeddings + template GraphRAG). The HoloLens clip is available as
 - Added a headless dashboard check that every registered clip is served by
   `/source-video` with HTTP 200 and a `video/*` content type
   (`tests/test_dashboard_smoke.py`). The interactive dropdown/video player
-  remains the UI owner's later pass.
+  remains a later UI pass.
 - No source has a blocking failure. The only gap is Aria action accuracy,
   which needs annotations; structure/query completion is green.
 
@@ -217,7 +216,7 @@ embeddings + template GraphRAG). The HoloLens clip is available as
   rejections, precision 1.000, recall 1.000, F1 1.000**. The per-action
   thresholds are unchanged (`PICK_UP` 0.74) — this was a phrasing fix, not a
   threshold hack.
-- `docs/CALIBRATION.md`, `docs/ROLE_C.md` and
+- `docs/CALIBRATION.md`, `docs/SEMANTICS.md` and
   `docs/calibration.holoassist.report.json` now show the new numbers; tests
   cover negation, a true action with "without dropping", and the calibration
   target.
@@ -252,7 +251,7 @@ embeddings + template GraphRAG). The HoloLens clip is available as
   entity/container accuracy.
 - Labelled files stay outside the code (`docs/action_timeline.example.json`);
   `python -m chronicle.semantic.timeline --labels ... --snapshot ...` exits 0
-  only when every label is matched with no extras, so CI can gate the Role C
+  only when every label is matched with no extras, so CI can gate the semantic engine
   "done when" bar.
 - The runtime smoke (`chronicle run --source synthetic`) exports a snapshot that
   matches the bundled label at 0.07 s error; `tests/test_timeline.py` covers
@@ -321,14 +320,14 @@ embeddings + template GraphRAG). The HoloLens clip is available as
 - No Aria action annotations are bundled, so E1 gates on end-to-end completion
   plus structural invariants rather than claiming action accuracy. The
   HoloLens/HoloAssist clip remains the labelled action benchmark (TASK-F1);
-  Aria labels are tracked in `docs/TASK_REAL_FOOTAGE.md`.
+  Aria labels are tracked in `docs/REAL_FOOTAGE.md`.
 - The production run also exposed a duplicate `frame_index` telemetry keyword;
   the sink now merges payload keys explicitly and a model-free regression test
   covers it (`tests/test_integration.py`).
 
 ### TASK-D7 / A2 — object appearance attributes
 
-- Role A now runs `chronicle/perception/attributes.py` on every Nth detection
+- Perception now runs `chronicle/perception/attributes.py` on every Nth detection
   crop: background-suppressed k-means gives a dominant BGR colour, converted to
   a stable colour word + `#rrggbb` swatch; brightness, saturation, shape/aspect,
   relative size, texture and frame position are recorded too.
@@ -346,43 +345,41 @@ embeddings + template GraphRAG). The HoloLens clip is available as
 - Covered by model-free `tests/test_attributes.py` plus extended export and
   dashboard tests.
 
-## Dynamic Task Notice Board (Priority Queue)
+## Task backlog (priority queue)
 
-> **Working board:** [`NOTICE_BOARD.md`](NOTICE_BOARD.md) is the standalone,
-> claimable task board for parallel work. The table below is the historical
-> cross-role index; use the notice board for new ownership and status changes.
->
-> **Team Notice Board:** Anyone finishing early can claim the next highest-priority `[READY]` ticket or post a new task below.
-> - To claim: update status to `[IN PROGRESS (your name)]`.
+> **[`BACKLOG.md`](BACKLOG.md)** is the standalone task backlog for planned
+> work. The table below is the historical cross-layer index; update it when
+> scope or status changes.
+> - To start a task: update status to `[IN PROGRESS]`.
 > - To post a new task: add a row with priority (`P0`/`P1`/`P2`), scope, and acceptance criteria.
 > - When completed: update status to `[DONE (commit)]`.
-> - Keep team rules: maintain additive APIs in `chronicle/integration.py` and run `.venv/bin/pytest` + `.venv/bin/ruff check chronicle tests` before pushing.
+> - Keep additive APIs in `chronicle/integration.py` and run `.venv/bin/pytest` + `.venv/bin/ruff check chronicle tests` before pushing.
 
-| ID | Pri | Task | Scope / Key Files | Status | Owner |
-|---|---|---|---|---|---|
-| **TASK-B1** | **P0** | **Dual furniture fixtures & SQLite persistence**<br>Add regression tests for 2 co-visible sofas remaining distinct during consolidation sweep, sequential duplicate merging on pan re-entry, and alias restoration across SQLite reopen blocking anchor re-minting. | `tests/test_consolidation.py`<br>`chronicle/graph/consolidation.py` | `[DONE (0636492)]` | karthiknk7019 |
-| **TASK-B2** | **P1** | **Lifecycle & persistence hardening**<br>Enforce exactly one terminal `RESTING_ON`/`INSIDE` placement, non-mutual containment, parent-zone context for contained queries, `exit_dwell_s`, strict-support reacquisition, `OUT_OF_VIEW` archival reachability, multi-frame furniture pan compensation, timestamp clamping, and namespaced furniture promotion. | `chronicle/state_machine.py`<br>`chronicle/graph/{foreground,query,furniture,background,memory}.py`<br>`chronicle/storage/sqlite_store.py`<br>`tests/test_{state_machine,graph_storage,query,furniture,consolidation}.py` | `[DONE]` | Role B |
-| **TASK-C1** | **P0** | **Verification queue depth telemetry in snapshot**<br>Expose `verification_stats` (`depth`, `dropped`, `avg_latency_ms`) in `ChronicleRuntime.snapshot()` and `snapshot()["stats"]`. Add queue depth regression test. | `chronicle/integration.py`<br>`tests/test_verification_queue.py` | `[DONE (ee9fed7)]` | karthiknk7019 |
-| **TASK-C2** | **P0** | **Action-timeline evaluation harness**<br>Score verified actions against a hand-labelled timeline (tolerance, precision/recall, timestamp error, entity/container agreement) from a snapshot export or predictions file, with a CI-gating CLI. | `chronicle/semantic/timeline.py`<br>`tests/test_timeline.py` | `[DONE (b7f2c70)]` | karthiknk7019 |
-| **TASK-D1** | **P0** | **JSON & CSV memory graph export**<br>Add export methods to runtime (`export_snapshot_json`, `export_entities_csv`, `export_actions_csv`, `load_snapshot_json`) and `/export/snapshot.json`, `/export/entities.csv`, `/export/actions.csv` endpoints + UI download buttons in NiceGUI header/card. CSVs use stable headers and JSON-encode nested values. | `chronicle/integration.py`<br>`chronicle/ui/app.py` | `[DONE (f52482b, 5e51c20)]` | Orchestrator / karthiknk7019 |
-| **TASK-D2** | **P1** | **Distinct furniture anchor styling in graph**<br>Render background furniture anchors with distinct shape (rounded rectangle) and golden border (`#f59e0b`) so they are immediately visually distinct from episodic entities with lifecycles. | `chronicle/ui/app.py` | `[DONE]` | Orchestrator |
-| **TASK-D3** | **P1** | **Queue depth badge & UI error/empty states**<br>Add verification queue depth chip in dashboard header; show friendly empty/stopped/error states when video is missing or query fails. | `chronicle/ui/app.py` | `[DONE]` | Orchestrator |
-| **TASK-D4** | **P2** | **Headless dashboard smoke tests**<br>Add Starlette/FastAPI `TestClient` tests for NiceGUI endpoints (`/`, `/source-video`, `/export/snapshot.json`, `/export/entities.csv`, `/export/actions.csv`) verifying zero-GPU, zero-browser CI operation plus attachment headers/media types. | `tests/test_dashboard_smoke.py` | `[DONE (f52482b, 5e51c20)]` | Orchestrator / karthiknk7019 |
-| **TASK-D5** | **P1** | **Service runner script (`chronicle.sh`)**<br>Zero-argument `./chronicle.sh` launcher to start dashboard daemon, report URL, tail logs, and stop easily with in-UI source switching. | `chronicle.sh` | `[DONE (7edb9df)]` | Orchestrator |
-| **TASK-D6** | **P1** | **Dashboard video upload**<br>Add a video picker to the source card that saves the clip under `<data-dir>/uploads/<run-id>/`, registers and rediscovers it as an `UPLOAD` source, and starts ingestion immediately. | `chronicle/ui/app.py`<br>`chronicle/ui/uploads.py`<br>`tests/test_uploads.py` | `[DONE]` | Orchestrator |
-| **TASK-E1** | **P1** | **Aria clip pipeline benchmarking**<br>Benchmark `chronicle run --source cook` / `play` / `walking` offline evaluation using the tracked video assets in `data/real/`; verify state transitions align with ground-truth action annotations. | `chronicle/sources.py`<br>`docs/PERCEPTION.md` | `[DONE (cc250a0)]` | Orchestrator / Likhithvu |
-| **TASK-E2** | **P1** | **Graph visualizer force layout tuning & zone clustering**<br>Group nodes by zone in visually distinct clusters or categories in ECharts force layout so multi-room navigation is immediately intuitive. | `chronicle/ui/app.py`<br>`chronicle/ui/graph_view.py` | `[DONE (371f216)]` | Orchestrator |
-| **TASK-E3** | **P2** | **Snapshot import UI button**<br>Wire a file upload widget and `/import/snapshot` route in the NiceGUI dashboard so an exported `chronicle_snapshot.json` restores graph state without re-ingesting; validate it with `chronicle/ui/snapshot_io.py`. | `chronicle/ui/app.py`<br>`chronicle/integration.py`<br>`chronicle/ui/snapshot_io.py` | `[DONE (a31d417, 973798a)]` | Orchestrator |
-| **TASK-F1** | **P1** | **HoloLens tabletop action verification benchmark**<br>Benchmark `chronicle run --source tabletop` and evaluate action extraction against HoloLens ground truth (`docs/PERCEPTION.md`). | `chronicle/sources.py`<br>`docs/PERCEPTION.md` | `[DONE (feba585)]` | karthiknk7019 |
-| **TASK-F2** | **P1** | **GraphRAG question prompt enhancement**<br>Support multi-hop queries like "Where was the cup before it was placed on the table?" using timeline edge walks. | `chronicle/semantic/graphrag.py`<br>`tests/test_graphrag.py` | `[DONE (f224d33)]` | Orchestrator / Likhithvu |
-| **TASK-F3** | **P2** | **Live stream source implementation**<br>Implement live video capture ingestion loop for the `live` ClipSource placeholder (`chronicle run --source live`). | `chronicle/sources.py`<br>`chronicle/perception/pipeline.py` | `[SUPERSEDED]` | karthiknk7019 |
-| **TASK-A2** | **P0** | **Simple object attributes in perception**<br>Extract dominant colour, swatch, brightness, saturation, shape/aspect, relative size, texture and frame position for every detection; stabilise colour across frames; carry through tracker, graph and SQLite. | `chronicle/perception/attributes.py`<br>`chronicle/perception/tracker.py`<br>`chronicle/graph/{adapter,memory,foreground}.py`<br>`tests/test_attributes.py` | `[DONE]` | Orchestrator |
-| **TASK-D7** | **P1** | **Appearance in UI, exports and GraphRAG**<br>Snapshot/CSV colour+attribute columns, graph colour rings/tooltips, entity filter + swatch column, colour/size/describe questions and colour inventory queries. | `chronicle/integration.py`<br>`chronicle/graph/query.py`<br>`chronicle/semantic/graphrag.py`<br>`chronicle/ui/{app,graph_view}.py` | `[DONE]` | Orchestrator |
-| **TASK-F4** | **P1** | **Source vocabulary & production-detector benchmark**<br>`chronicle run --source tabletop` currently ignores `ClipSource.vocabulary`, so YOLO-World prompts never include `joy-con`. Apply the source vocabulary, expose `--conf`/`--imgsz`, then benchmark the HoloLens clip with the real detector and record action-timeline numbers. | `chronicle/cli.py`<br>`tests/test_cli.py`<br>`docs/PERCEPTION.md` | `[IN PROGRESS (Role C)]` | karthiknk7019 |
+| ID | Pri | Task | Scope / Key Files | Status |
+|---|---|---|---|---|
+| **TASK-B1** | **P0** | **Dual furniture fixtures & SQLite persistence**<br>Add regression tests for 2 co-visible sofas remaining distinct during consolidation sweep, sequential duplicate merging on pan re-entry, and alias restoration across SQLite reopen blocking anchor re-minting. | `tests/test_consolidation.py`<br>`chronicle/graph/consolidation.py` | `[DONE (0636492)]` |
+| **TASK-B2** | **P1** | **Lifecycle & persistence hardening**<br>Enforce exactly one terminal `RESTING_ON`/`INSIDE` placement, non-mutual containment, parent-zone context for contained queries, `exit_dwell_s`, strict-support reacquisition, `OUT_OF_VIEW` archival reachability, multi-frame furniture pan compensation, timestamp clamping, and namespaced furniture promotion. | `chronicle/state_machine.py`<br>`chronicle/graph/{foreground,query,furniture,background,memory}.py`<br>`chronicle/storage/sqlite_store.py`<br>`tests/test_{state_machine,graph_storage,query,furniture,consolidation}.py` | `[DONE]` |
+| **TASK-C1** | **P0** | **Verification queue depth telemetry in snapshot**<br>Expose `verification_stats` (`depth`, `dropped`, `avg_latency_ms`) in `ChronicleRuntime.snapshot()` and `snapshot()["stats"]`. Add queue depth regression test. | `chronicle/integration.py`<br>`tests/test_verification_queue.py` | `[DONE (ee9fed7)]` |
+| **TASK-C2** | **P0** | **Action-timeline evaluation harness**<br>Score verified actions against a hand-labelled timeline (tolerance, precision/recall, timestamp error, entity/container agreement) from a snapshot export or predictions file, with a CI-gating CLI. | `chronicle/semantic/timeline.py`<br>`tests/test_timeline.py` | `[DONE (b7f2c70)]` |
+| **TASK-D1** | **P0** | **JSON & CSV memory graph export**<br>Add export methods to runtime (`export_snapshot_json`, `export_entities_csv`, `export_actions_csv`, `load_snapshot_json`) and `/export/snapshot.json`, `/export/entities.csv`, `/export/actions.csv` endpoints + UI download buttons in NiceGUI header/card. CSVs use stable headers and JSON-encode nested values. | `chronicle/integration.py`<br>`chronicle/ui/app.py` | `[DONE (f52482b, 5e51c20)]` |
+| **TASK-D2** | **P1** | **Distinct furniture anchor styling in graph**<br>Render background furniture anchors with distinct shape (rounded rectangle) and golden border (`#f59e0b`) so they are immediately visually distinct from episodic entities with lifecycles. | `chronicle/ui/app.py` | `[DONE]` |
+| **TASK-D3** | **P1** | **Queue depth badge & UI error/empty states**<br>Add verification queue depth chip in dashboard header; show friendly empty/stopped/error states when video is missing or query fails. | `chronicle/ui/app.py` | `[DONE]` |
+| **TASK-D4** | **P2** | **Headless dashboard smoke tests**<br>Add Starlette/FastAPI `TestClient` tests for NiceGUI endpoints (`/`, `/source-video`, `/export/snapshot.json`, `/export/entities.csv`, `/export/actions.csv`) verifying zero-GPU, zero-browser CI operation plus attachment headers/media types. | `tests/test_dashboard_smoke.py` | `[DONE (f52482b, 5e51c20)]` |
+| **TASK-D5** | **P1** | **Service runner script (`chronicle.sh`)**<br>Zero-argument `./chronicle.sh` launcher to start dashboard daemon, report URL, tail logs, and stop easily with in-UI source switching. | `chronicle.sh` | `[DONE (7edb9df)]` |
+| **TASK-D6** | **P1** | **Dashboard video upload**<br>Add a video picker to the source card that saves the clip under `<data-dir>/uploads/<run-id>/`, registers and rediscovers it as an `UPLOAD` source, and starts ingestion immediately. | `chronicle/ui/app.py`<br>`chronicle/ui/uploads.py`<br>`tests/test_uploads.py` | `[DONE]` |
+| **TASK-E1** | **P1** | **Aria clip pipeline benchmarking**<br>Benchmark `chronicle run --source cook` / `play` / `walking` offline evaluation using the tracked video assets in `data/real/`; verify state transitions align with ground-truth action annotations. | `chronicle/sources.py`<br>`docs/PERCEPTION.md` | `[DONE (cc250a0)]` |
+| **TASK-E2** | **P1** | **Graph visualizer force layout tuning & zone clustering**<br>Group nodes by zone in visually distinct clusters or categories in ECharts force layout so multi-room navigation is immediately intuitive. | `chronicle/ui/app.py`<br>`chronicle/ui/graph_view.py` | `[DONE (371f216)]` |
+| **TASK-E3** | **P2** | **Snapshot import UI button**<br>Wire a file upload widget and `/import/snapshot` route in the NiceGUI dashboard so an exported `chronicle_snapshot.json` restores graph state without re-ingesting; validate it with `chronicle/ui/snapshot_io.py`. | `chronicle/ui/app.py`<br>`chronicle/integration.py`<br>`chronicle/ui/snapshot_io.py` | `[DONE (a31d417, 973798a)]` |
+| **TASK-F1** | **P1** | **HoloLens tabletop action verification benchmark**<br>Benchmark `chronicle run --source tabletop` and evaluate action extraction against HoloLens ground truth (`docs/PERCEPTION.md`). | `chronicle/sources.py`<br>`docs/PERCEPTION.md` | `[DONE (feba585)]` |
+| **TASK-F2** | **P1** | **GraphRAG question prompt enhancement**<br>Support multi-hop queries like "Where was the cup before it was placed on the table?" using timeline edge walks. | `chronicle/semantic/graphrag.py`<br>`tests/test_graphrag.py` | `[DONE (f224d33)]` |
+| **TASK-F3** | **P2** | **Live stream source implementation**<br>Implement live video capture ingestion loop for the `live` ClipSource placeholder (`chronicle run --source live`). | `chronicle/sources.py`<br>`chronicle/perception/pipeline.py` | `[SUPERSEDED]` |
+| **TASK-A2** | **P0** | **Simple object attributes in perception**<br>Extract dominant colour, swatch, brightness, saturation, shape/aspect, relative size, texture and frame position for every detection; stabilise colour across frames; carry through tracker, graph and SQLite. | `chronicle/perception/attributes.py`<br>`chronicle/perception/tracker.py`<br>`chronicle/graph/{adapter,memory,foreground}.py`<br>`tests/test_attributes.py` | `[DONE]` |
+| **TASK-D7** | **P1** | **Appearance in UI, exports and GraphRAG**<br>Snapshot/CSV colour+attribute columns, graph colour rings/tooltips, entity filter + swatch column, colour/size/describe questions and colour inventory queries. | `chronicle/integration.py`<br>`chronicle/graph/query.py`<br>`chronicle/semantic/graphrag.py`<br>`chronicle/ui/{app,graph_view}.py` | `[DONE]` |
+| **TASK-F4** | **P1** | **Source vocabulary & production-detector benchmark**<br>`chronicle run --source tabletop` currently ignores `ClipSource.vocabulary`, so YOLO-World prompts never include `joy-con`. Apply the source vocabulary, expose `--conf`/`--imgsz`, then benchmark the HoloLens clip with the real detector and record action-timeline numbers. | `chronicle/cli.py`<br>`tests/test_cli.py`<br>`docs/PERCEPTION.md` | `[IN PROGRESS]` |
 
 ## What I am working on right now
 
-1. **Duplicate consolidation.** Role B now ships `GraphConsolidator` with
+1. **Duplicate consolidation.** Memory now ships `GraphConsolidator` with
    `merge_entities` / `merge_furniture`, dry runs and `[GRAPH]` audit events.
    Legacy `entity:sofa` / `anchor:sofa-*` duplicates are folded conservatively
    while retaining terminal anchors, action edges, history and observations.
@@ -393,32 +390,32 @@ embeddings + template GraphRAG). The HoloLens clip is available as
 3. **Runtime efficiency.** Deduplicating repeated support updates per frame,
    batching SQLite writes, and keeping UI snapshots cheap enough for 30 fps.
 
-If you need to change `chronicle/integration.py`, `chronicle/ui/app.py` or
-`chronicle/graph/furniture.py` while I am in them, leave a note in the PR or
-ping me first. Everything else is fair game.
+When changing `chronicle/integration.py`, `chronicle/ui/app.py` or
+`chronicle/graph/furniture.py`, keep the public contracts additive and run the
+full test suite. Everything else is fair game.
 
-## Jobs by role
+## Workstreams
 
-### Role A — perception and clips
+### Perception and clips
 
-**Goal:** make the frame stream good enough that Role B does not have to guess.
+**Goal:** make the frame stream good enough that memory does not have to guess.
 
-- [x] Emit support/furniture candidates from Role A (`FrameResult.supports` or
+- [x] Emit support/furniture candidates from perception (`FrameResult.supports` or
   clip metadata) so furniture anchors are not label-only.
 - [x] Guarantee stable `entity_id` across occlusion/track loss; expose the
   re-ID similarity used for the decision.
 - [x] Add per-object embedding/confidence to `ObjectObservation` where the
   detector can provide it.
 - [x] Put the container name and contact evidence into `InteractionClip.metadata`
-  so Role C does not have to infer it from the caption.
+  so semantic engine does not have to infer it from the caption.
 - [x] Benchmark YOLO-World and MediaPipe on the real HoloLens clip; record
   precision/recall and latency in `docs/PERCEPTION.md`.
 - [x] Keep the palette/colour fallback green: `pytest tests/test_pipeline.py`.
 
-**Status (Role A complete):** All Role A perception tasks completed, tested, and benchmarked. Re-ID stability and decision similarity exposed, container + contact evidence populated in clip metadata, support candidates piped through `FrameResult.supports`, and OpenCLIP shared across runtime. All 150 tests green and ruff clean.
+**Status (perception complete):** All perception tasks completed, tested, and benchmarked. Re-ID stability and decision similarity exposed, container + contact evidence populated in clip metadata, support candidates piped through `FrameResult.supports`, and OpenCLIP shared across runtime. All 150 tests green and ruff clean.
 
 
-### Role B — lifecycle, graph and persistence
+### Memory lifecycle, graph and persistence
 
 **Goal:** one durable node per real-world object, with a clean audit trail.
 
@@ -435,11 +432,11 @@ ping me first. Everything else is fair game.
 - [x] Improve query disambiguation for plural/label aliases and report match
   confidence in `QueryResult` (`match_score`, `confidence`, `match_reason`,
   `candidates`).
-- [x] Keep `scripts/demo_role_b.py` passing after every schema change.
+- [x] Keep `scripts/demo_memory.py` passing after every schema change.
 
 **Landed:** `GraphConsolidator`, merge APIs and alias/confidence retrieval;
 `pytest`, `unittest discover`, `ruff check chronicle tests` and the demo are
-green. Role B checklist complete.
+green. Memory checklist complete.
 
 **Hardening note (2026-10-26):** an audit against `spec.txt` found and fixed
 concrete correctness gaps: SQLite could retain two terminal placements after a
@@ -456,7 +453,7 @@ clean.
 **Done when:** replaying the living-room clip leaves exactly one background
 anchor per physical sofa, and `memory.stats()` reports the merges.
 
-### Role C — semantic verification and GraphRAG
+### Semantic verification and GraphRAG
 
 **Goal:** fewer VLM calls, higher action precision, answers that never invent a
 location.
@@ -491,7 +488,7 @@ location.
 **Done when:** the HoloLens clip’s verified actions match the labelled timeline
 within tolerance, and a hallucinated timestamp is always rejected.
 
-**Role C note (this push):** all six items landed with model-free tests
+**semantic engine note (this push):** all six items landed with model-free tests
 (`tests/test_verification_queue.py`, `tests/test_calibration.py`,
 `tests/test_evaluation.py`), plus TASK-C2’s action-timeline harness
 (`tests/test_timeline.py`) and TASK-F2’s temporal multi-hop answers
@@ -509,16 +506,16 @@ from a JSON/JSONL file with
 now come from the real HoloAssist pass in
 `docs/calibration_labels.holoassist.json` (see `docs/CALIBRATION.md`), and the
 timeline scorer takes the same kind of external label file, so calibrating and
-gating on the HoloLens pass need no code changes. The only cross-role edit is the internal `_clip_queue` /
+gating on the HoloLens pass need no code changes. The only cross-layer edit is the internal `_clip_queue` /
 `_drain_clips` seam in `chronicle/integration.py` (bounded queue + latency
 marks). The “done when” line is **not ticked**: NB-07 has the labels and the
 scorer, and NB-19 is the concrete next task — rerun with Florence-2/vision-LLM
 captions because the stub captioner cannot produce `PUT_DOWN`, `INSERT_INTO` or
 `REMOVE_FROM`.
 
-### Role D — dashboard and product surface
+### Dashboard and product surface
 
-**Goal:** make the integrated dashboard the team’s daily driver.
+**Goal:** make the integrated dashboard the main operator surface.
 
 - [x] Visual regression pass on the ported UI (graph, timeline, tables, chat,
   pipeline log) at 1280/1440/1920 px.
@@ -545,15 +542,15 @@ captions because the stub captioner cannot produce `PUT_DOWN`, `INSERT_INTO` or
   uploads a clip, persists it under `data/uploads/`, adds it as an `UPLOAD`
   source (rediscovered on restart) and starts ingestion immediately.
 
-**Done when:** a teammate can switch sources, watch ingestion, ask a question
+**Done when:** a user can switch sources, watch ingestion, ask a question
 and export the graph without touching Python.
 
 ## Shared rules
 
-- **Do not block on Role D.** The dashboard now consumes `ChronicleRuntime`; if
+- **Do not block on the dashboard.** The dashboard consumes `ChronicleRuntime`; if
   you add a field to `snapshot()`, update the UI in the same PR.
 - **Additive APIs only.** Keep `PerceptionPipeline`, `ChronicleMemory` and
-  `SemanticEngine` contracts intact; put cross-role glue in
+  `SemanticEngine` contracts intact; put cross-layer glue in
   `chronicle/integration.py`.
 - **Model-free tests are mandatory.** CI has no GPU, no model weights and no
   Ollama. Use the colour/deterministic/template fallbacks. Tests that need the
@@ -561,13 +558,13 @@ and export the graph without touching Python.
   `pytest` run stays green on a plain `pip install -r requirements.txt`.
 - **Before pushing:** `pytest`, `unittest discover -s tests`, `ruff check
   chronicle tests`, and one `chronicle run` smoke test.
-- **Report status here.** Tick your boxes and add a one-line note with the
-  commit/PR. Keep this file current so the next person knows what is safe to
+- **Report status here.** Tick boxes and add a one-line note with the
+  commit/PR. Keep this file current so the next session knows what is safe to
   touch.
 
 ## Suggested order
 
-1. Role B consolidation (unblocks the duplicate-node complaint everywhere).
-2. Role A support/clip metadata (improves Role B and C accuracy).
-3. Role C queue + evaluation (protects the demo from VLM latency).
-4. Role D polish/export (makes the work legible to judges and teammates).
+1. Memory consolidation (unblocks the duplicate-node complaint everywhere).
+2. Perception support/clip metadata (improves memory and semantic-engine accuracy).
+3. Semantic engine queue + evaluation (protects the demo from VLM latency).
+4. Dashboard polish/export (makes the work legible to operators and users).

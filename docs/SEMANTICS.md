@@ -1,7 +1,7 @@
-# Role C — Semantic Engine & Multimodal Verification
+# Semantic Engine & Multimodal Verification
 
-This document is the integration contract for **Role C** of the Chronicle
-specification:
+This document is the integration contract for the semantic layer of the
+Chronicle specification:
 
 | Spec requirement | Implementation |
 | --- | --- |
@@ -52,7 +52,7 @@ exercises the real public API end to end:
 2. a 30-frame buffer becomes a 1×3 strip (`PRE / CONTACT / POST`);
 3. the strip is captioned and classified into a validated `INSERT_INTO`;
 4. a 2-hop subgraph produces a cited answer (`[t=16.4s]`);
-5. Role D-style telemetry events are printed.
+5. Dashboard-style telemetry events are printed.
 
 ---
 
@@ -86,10 +86,10 @@ service.drain()                              # or service.start() / stop()
 
 ---
 
-## 3. Role A integration — perception & 30-frame buffer
+## 3. Perception integration — perception & 30-frame buffer
 
-Role A owns YOLO-World, MediaPipe, ByteTrack, and the ring buffer. Role C
-consumes Role A's native `chronicle.types.InteractionClip` directly, so no
+Perception owns YOLO-World, MediaPipe, ByteTrack, and the ring buffer. Semantic engine
+consumes perception's native `chronicle.types.InteractionClip` directly, so no
 frame re-wrapping is needed:
 
 ```python
@@ -99,10 +99,10 @@ result = engine.verify_interaction(clip)   # clip: InteractionClip
 
 action = result.action              # ActionVerification (validated JSON)
 strip = result.strip                # TemporalStrip (PIL image + metadata)
-result.clip_id, result.track_id     # copied from the clip for Role B/D correlation
+result.clip_id, result.track_id     # copied from the clip for memory/D correlation
 ```
 
-When a clip is passed, Role C reads `label`, `contact_index`, `contact_ts`,
+When a clip is passed, semantic engine reads `label`, `contact_index`, `contact_ts`,
 `trigger`, `hand`, `max_ios`, and `metadata["container"]` /
 `metadata["context_hint"]` automatically. Any argument you pass explicitly
 (`entity_label`, `contact_index`, `container`, `context_hint`, `timestamp`)
@@ -124,7 +124,7 @@ result = engine.verify_interaction(
 ### Accepted frame formats
 
 ```python
-# 1. Role A InteractionClip (preferred)
+# 1. Perception InteractionClip (preferred)
 InteractionClip(frames=[ClipFrame(...), ...], contact_index=14, label="keys", ...)
 
 # 2. explicit
@@ -139,10 +139,10 @@ FrameSample(image=pil_or_cv2_array, timestamp=12.47, index=14, contact_score=0.9
 `ClipFrame` images are BGR `np.ndarray` (OpenCV order). Build the engine with
 `channel_order="bgr"` (the default) so colour conversion is correct.
 
-### Sharing one OpenCLIP model with Role A
+### Sharing one OpenCLIP model with perception
 
-Role A's `EmbeddingService` / `OpenClipEmbedder` expose a single-image
-`embed_image()`. Pass either object as `embedder=`; Role C wraps it in
+Perception's `EmbeddingService` / `OpenClipEmbedder` expose a single-image
+`embed_image()`. Pass either object as `embedder=`; semantic engine wraps it in
 `PerceptionEmbedderAdapter` to satisfy the batch `ImageEmbedder` protocol:
 
 ```python
@@ -162,12 +162,12 @@ Selection is spread around contact: `contact ± max(1, len(buffer)//6)`.
 
 ### Buffers are not mutated
 
-`verify_interaction` copies references into a `TemporalStrip`; Role A can clear
+`verify_interaction` copies references into a `TemporalStrip`; perception can clear
 its deque immediately afterwards.
 
 ---
 
-## 4. Role B integration — graph & storage
+## 4. Memory integration — graph & storage
 
 ### 4.1 Zone relocalization
 
@@ -217,7 +217,7 @@ context = serialize_subgraph(graph, "keys", hops=2)
 answer = engine.answer_query("Where are my keys?", context)
 ```
 
-or the serialized mapping (preferred if Role B already has a SQLite projection):
+or the serialized mapping (preferred if memory already has a SQLite projection):
 
 ```python
 context = {
@@ -255,7 +255,7 @@ answer = engine.answer_query("Where are my keys?", context)
 
 NetworkX edge attributes are read the same way. Node `label` / `name` are used
 for human-readable facts. The terminal spatial anchor should still live in
-SQLite exactly as Role B designed; Role C never deletes graph data.
+SQLite exactly as memory designed; semantic engine never deletes graph data.
 
 #### Answer object
 
@@ -269,8 +269,8 @@ answer.to_dict()    # JSON-ready for the dashboard
 
 A citation is only accepted if its timestamp maps to a fact within 0.35 s.
 Hallucinated timestamps are dropped and an uncited LLM answer automatically
-falls back to the deterministic template, so the judge never sees an
-ungrounded location.
+falls back to the deterministic template, so an ungrounded location is never
+returned.
 
 #### Multi-hop / "before" questions
 
@@ -290,7 +290,7 @@ The same path is exercised by the `before-placement` evaluation case.
 
 ---
 
-## 5. Role D integration — telemetry & UI
+## 5. Dashboard integration — telemetry & UI
 
 Pass `on_event` to the engine. Events are emitted from the ingestion thread and
 exceptions in the sink are swallowed (telemetry must never block ingestion).
@@ -334,7 +334,7 @@ drawer instead of writing low-quality action edges.
 ### Queue depth and verification latency
 
 `VerificationQueue` emits one event per state change through the same
-`on_event` sink Role D already consumes:
+`on_event` sink dashboard already consumes:
 
 | Event | Payload |
 | --- | --- |
@@ -398,7 +398,7 @@ except ActionParseError as exc:
 
 ### Container extraction
 
-When the caller does not supply a container, Role C extracts it from the
+When the caller does not supply a container, semantic engine extracts it from the
 caption (and then the pipeline hint):
 
 ```python
@@ -472,7 +472,7 @@ and exits non-zero if the requested precision cannot be reached on those labels
 
 ### Action timeline evaluation
 
-The Role C acceptance bar is that the verified actions for a clip match a
+The semantic engine acceptance bar is that the verified actions for a clip match a
 hand-labelled timeline within tolerance. `timeline.py` measures exactly that
 against the same `snapshot()["actions"]` rows the dashboard consumes.
 
@@ -554,7 +554,7 @@ exits 1 and prints `MISS` / `EXTRA` lines, so CI can gate the "done when" bar.
 The bundled demo example matches `PICK_UP keys @ 1.967 s` against a label at
 1.9 s (mean error 0.07 s). Snapshot action rows do not currently include a
 `container` column, so container accuracy only becomes comparable when scoring
-a predictions file (or after Role B adds the field).
+a predictions file (or after memory adds the field).
 
 **Real HoloAssist timeline (NB-07).** The hand-labelled file is
 [`docs/action_timeline.holoassist.json`](action_timeline.holoassist.json) (7
@@ -639,7 +639,7 @@ python -m chronicle.semantic.timeline `
   --predictions docs/action_predictions.example.json   # labelled action timeline (section 6)
 ```
 
-The Role C suite covers:
+The semantic engine suite covers:
 
 * VPR create/relocalize/threshold/dedup/persistence;
 * temporal strip selection, sizing, dict/PIL inputs, edge cases;
@@ -647,7 +647,7 @@ The Role C suite covers:
 * graph serialization (NetworkX-like + mapping), citation validation, GraphRAG
   template/LLM/fallback paths;
 * the end-to-end facade and telemetry contract;
-* Role A integration: `InteractionClip`/`ClipFrame` ingestion and the embedder
+* Perception integration: `InteractionClip`/`ClipFrame` ingestion and the embedder
   adapter;
 * bounded queue: de-duplication, both backpressure policies, FIFO order,
   latency stats, background worker, runtime seam;
@@ -680,17 +680,17 @@ The suite has **no model downloads and no network access**.
   `PICK_UP` false positive with negation-aware rule matching. The
   action-timeline labels are committed (`docs/action_timeline.holoassist.json`)
   but the real score is still 1/7 because Florence-2 is unavailable; NB-19
-  reruns with real VLM captions before the Role C “done when” line in
-  `TEAM_STATUS.md` is ticked.
+  reruns with real VLM captions before the semantic engine “done when” line in
+  `PROGRESS.md` is ticked.
 * The deterministic embedder is intentionally not CLIP-quality. It exists for
   offline demos/tests; production must install `requirements-semantic-models.txt`.
-* Zone prototypes are in-memory + JSON by default. Role B can persist
+* Zone prototypes are in-memory + JSON by default. Memory can persist
   `match.as_event()` / `Zone.to_dict()` in SQLite if the background graph needs
   a single source of truth.
 * GraphRAG grounds timestamps and zones, but does not yet re-rank candidate
-  entities with CLIP text-to-node similarity; Role B currently supplies the
+  entities with CLIP text-to-node similarity; memory currently supplies the
   entity context.
 * "Before" questions can only use facts inside the serialized 2-hop context. If
-  Role B's retrieval window drops the earlier location, GraphRAG returns the
+  Memory's retrieval window drops the earlier location, GraphRAG returns the
   ungrounded "no earlier location" fallback; widen `max_facts`/`hops` rather
   than inventing a location.

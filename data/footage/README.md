@@ -1,13 +1,13 @@
 # Real footage drop
 
 > **Status:** the real clips are here. Annotation work is specified in
-> [`docs/TASK_REAL_FOOTAGE.md`](../../docs/TASK_REAL_FOOTAGE.md) and owned by the
-> teammate with the GPU.
+> [`docs/REAL_FOOTAGE.md`](../../docs/REAL_FOOTAGE.md); annotation needs the
+> GPU workstation.
 
 Put the real glasses footage here. This folder is the hand-off point between
-Role A (perception) and Role D (dashboard).
+Perception and dashboard.
 
-## If your friend only has the video
+## If only the video is available
 
 ```
 data/footage/episode_01.mp4
@@ -19,7 +19,7 @@ data/footage/episode_01.mp4
 - Keep the clip reasonably small (< 50 MB). GitHub rejects files > 100 MB.
   For larger clips use Git LFS, or send via Drive and commit only a manifest.
 
-## If Role A also produced annotations
+## If perception also produced annotations
 
 Drop the JSONL next to it, same basename:
 

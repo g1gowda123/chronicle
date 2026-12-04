@@ -199,7 +199,7 @@ Two boxes appear throughout:
 \noindent
 By the end you should be able to: (i) draw the compile-and-query pipeline from memory, (ii) explain
 why the graph stays small, (iii) explain what VFM adds and what it loses, (iv) route a question to
-the right engine, and (v) defend the design against the obvious judge questions.
+the right engine, and (v) defend the design against the obvious review questions.
 
 \section{The one-page mental model}
 
@@ -277,7 +277,7 @@ Main strength & Exact state, edges, zones, count reconciliation, audit trail &
 Semantic recall, temporal coverage, sub-millisecond deterministic answers \\
 Main weakness & No semantic answer if the clip has no VLM interaction table &
 Lossy captions; the VLM can hallucinate detail \\
-Role in the combined system & Index, source of truth, fallback, count authority &
+Function in the combined system & Index, source of truth, fallback, count authority &
 First answer engine and recall layer \\
 \bottomrule
 \end{tabularx}
@@ -717,7 +717,7 @@ not called on every strange moment: only selected clips pay that cost. The demo 
 
 \begin{checkpoint}
 Why is 30/30 not a benchmark claim? \emph{It is an internal 30-question regression suite designed by
-the team; external sets such as CapMem, EgoSchema or Ego4D would ask questions the team did not
+the project; external sets such as CapMem, EgoSchema or Ego4D would ask questions the project did not
 design.}
 \end{checkpoint}
 
@@ -947,7 +947,7 @@ holding'', and weakest on ``why / exactly how / what did the tiny object do''.
 
 \section{Demo script and pitfalls}
 
-\subsection*{The pitch in one line}
+\subsection*{The project in one line}
 
 ``We turn a 15-minute, 249\,MB video into a 95\,KB searchable memory; questions are answered in
 under a millisecond, with no video and with evidence.''
@@ -1024,7 +1024,7 @@ Answer these without looking. If you can do 12, you understand the system.
         and some rare objects; captions are a summary and can hallucinate.}
   \item \textbf{Is 30/30 a benchmark?} \emph{No --- it is an internal 30-question regression suite
         covering location, temporal, count, negation, before/after and paraphrase cases.}
-  \item \textbf{What is the one-sentence pitch?} \emph{Compile a long video into a tiny timestamped
+  \item \textbf{What is the one-sentence summary?} \emph{Compile a long video into a tiny timestamped
         memory once, then answer evidence-backed questions in under a millisecond without the video.}
 \end{enumerate}
 
@@ -1094,7 +1094,7 @@ python prototype/memory_pack.py --db /tmp/cook.db --list-budgets
 \small
 \begin{tabularx}{\linewidth}{@{}l L@{}}
 \toprule
-\textbf{Path} & \textbf{Role} \\
+\textbf{Path} & \textbf{Purpose} \\
 \midrule
 \code{chronicle/perception/} & Motion gate, detector, hands, tracker, interaction geometry. \\
 \code{chronicle/graph/} & Foreground/background graphs, state machine, query engine, consolidation. \\
@@ -1104,7 +1104,7 @@ python prototype/memory_pack.py --db /tmp/cook.db --list-budgets
 \code{dashboard/} & Mission-control dashboard, query console, API, evidence frames. \\
 \code{chronicle/ui/} & Operator dashboard, uploads, snapshot import/export. \\
 \code{prototype/} & VFM compiler, ledger, query, report, pack and evidence extractor. \\
-\code{docs/} & Contracts, role notes, evaluation examples, this guide. \\
+\code{docs/} & Contracts, component notes, evaluation examples, this guide. \\
 \bottomrule
 \end{tabularx}
 \end{center}

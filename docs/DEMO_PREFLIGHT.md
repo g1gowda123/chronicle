@@ -18,7 +18,7 @@ and ends with the exact next command.
 
 | Check | What it proves |
 | --- | --- |
-| `Python` | The venv interpreter and version are the ones the team uses. |
+| `Python` | The venv interpreter and version are the ones the project uses. |
 | `Data dir` | `data/` exists and is writable, so SQLite and uploads can be written. |
 | `Dashboard` | NiceGUI + FastAPI are importable, so `chronicle serve` can start. |
 | `Video: <source>` | Each registered source exists; first and middle frames decode. |
@@ -137,8 +137,8 @@ bounded ingestion) to write `evidence/` beside the episode database.
 
 ## Related
 
-- [`NOTICE_BOARD.md`](NOTICE_BOARD.md) — NB-04 (this script) and NB-05 (full
+- [`BACKLOG.md`](BACKLOG.md) — NB-04 (this script) and NB-05 (full
   source verification).
-- [`TEAM_STATUS.md`](TEAM_STATUS.md) — current backend and benchmark status.
+- [`PROGRESS.md`](PROGRESS.md) — current backend and benchmark status.
 - [`PERCEPTION.md`](PERCEPTION.md) — detector/hand/embedder details.
 - [`CALIBRATION.md`](CALIBRATION.md) — action thresholds used by the smoke run.

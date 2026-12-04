@@ -1,23 +1,24 @@
-# Role B - State Machine & Graph Engineering
+# Memory: State Machine & Graph Engineering
 
-This document is the integration contract for the Role B slice of Chronicle. It
+This document is the integration contract for the memory slice of Chronicle. It
 covers the nine-state lifecycle engine, the dual NetworkX graph, the SQLite
 projection, duplicate consolidation, and the 2-hop retrieval API.
 
-Role B owns **when** something happened and **where it was last anchored**. It
-does not run detectors or VLMs. Role A produces `FrameContext` objects, Role C
-validates semantic events, and Role D renders the graph and telemetry.
+Memory owns **when** something happened and **where it was last anchored**. It
+does not run detectors or VLMs. Perception produces `FrameContext` objects, the
+semantic engine validates semantic events, and the dashboard renders the graph and
+telemetry.
 
 > The dashboard/CLI use `ChronicleRuntime` rather than calling `ChronicleMemory`
-> directly. See [`INTEGRATION.md`](INTEGRATION.md) for the A→B→C seam, snapshot
-> schema and furniture routing.
+> directly. See [`INTEGRATION.md`](INTEGRATION.md) for the perception→memory→semantic seam,
+> snapshot schema and furniture routing.
 
 ## Quick start
 
 ```powershell
 pip install -r requirements.txt
 python -m pytest
-python scripts/demo_role_b.py
+python scripts/demo_memory.py
 ```
 
 The demo is completely synthetic (no video, no models). It runs a cup through
@@ -29,7 +30,7 @@ SQLite, reopens it, and answers the same question from disk.
 
 | Module | Responsibility |
 | --- | --- |
-| `chronicle/types.py` | Shared Role A/B dataclasses: `FrameResult`, `BBox`, `FrameContext`, `ObjectObservation`, `HandObservation`, `SupportSurface`, `StateTransition` |
+| `chronicle/types.py` | Shared pipeline dataclasses: `FrameResult`, `BBox`, `FrameContext`, `ObjectObservation`, `HandObservation`, `SupportSurface`, `StateTransition` |
 | `chronicle/config.py` | Every pixel / wall-clock threshold (`Thresholds`) |
 | `chronicle/geometry.py` | IoS, support contact, camera-relative velocity, time-aware EMA |
 | `chronicle/state_machine.py` | Nine-state lifecycle, dwell gates, occlusion / pan / reacquisition logic |
@@ -37,14 +38,14 @@ SQLite, reopens it, and answers the same question from disk.
 | `chronicle/graph/foreground.py` | Entities, terminal anchors, time-intervaled relations, actions |
 | `chronicle/graph/consolidation.py` | Conservative duplicate merge sweep, dry-run reports, alias audit |
 | `chronicle/graph/query.py` | Entity resolution, 2-hop serialization, prompt/table/fallback answer |
-| `chronicle/graph/memory.py` | `ChronicleMemory` facade used by every other role |
+| `chronicle/graph/memory.py` | `ChronicleMemory` facade used by every other layer |
 | `chronicle/storage/sqlite_store.py` | Persistent schema, snapshots, retention purge |
 | `chronicle/text.py` | Normalization, plural handling, label aliases, match reasons |
 | `chronicle/telemetry.py` | Thread-safe `EventBus` with replayable history |
 
 ## Integration contract
 
-### 1. Role A -> Role B: build one frame
+### 1. Perception -> memory: build one frame
 
 ```python
 from chronicle import (
@@ -71,7 +72,7 @@ Requirements:
 
 - `t` is monotonic in wall-clock seconds. Frame counts are never used by any
   gate, so 15 fps and 60 fps produce the same event times.
-- `entity_id` is stable across track loss. Role A must re-bind ByteTrack IDs via
+- `entity_id` is stable across track loss. Perception must re-bind ByteTrack IDs via
   CLIP re-ID (threshold `reid_cosine = 0.82`) rather than minting a new entity.
 - `camera` is the rigid background motion for this frame
   (`cv2.estimateAffinePartial2D`). Object velocity is compensated over the same
@@ -100,23 +101,23 @@ transition.t_event  # presentation timestamp
 transition.evidence  # IoS, velocity, support, occluder, dwell_s, reason, ...
 ```
 
-`on_transition` is called after the graphs and SQLite have been updated, so Role
-C may enqueue a Florence-2 job from inside the hook. Exceptions in the hook are
+`on_transition` is called after the graphs and SQLite have been updated, so the
+semantic engine may enqueue a Florence-2 job from inside the hook. Exceptions in the hook are
 isolated and reported on the `[VLM]` telemetry channel.
 
 A re-detected entity whose last sample was missing gets `reacquired=True` and
 one forced transition on the first frame back. Its centroid history is cleared,
 so stale samples cannot fabricate motion.
 
-### 2b. Consuming Role A directly
+### 2b. Consuming perception directly
 
-If Role A hands you a `FrameResult` instead of a `FrameContext`, use the
+If perception hands you a `FrameResult` instead of a `FrameContext`, use the
 built-in bridge:
 
 ```python
 transitions = memory.observe_result(
     result,
-    supports=(table_surface,),   # Role A does not detect support surfaces
+    supports=(table_surface,),   # perception does not detect support surfaces
     zone_id="kitchen",
     zone_label="kitchen",
 )
@@ -130,13 +131,13 @@ The bridge:
   `track_<id>` entity id (override with `metadata["entity_id"]`),
 - carries CLIP embeddings and `metadata["reid_score"]` into evidence,
 - forwards `HandObservation` objects unchanged (the type is shared by both
-  roles), and
+  layers), and
 - infers `frame_size` from `result.image` when present.
 
 Call `frame_context_from_result(...)` directly if you want to inspect or patch
 the frame before handing it to `observe()`.
 
-### 3. Role C hooks
+### 3. Semantic engine hooks
 
 ```python
 memory.record_action(
@@ -159,7 +160,7 @@ memory.enter_zone("work desk", t=frame.t, embedding=desk_clip)
 - To rank entity candidates with CLIP instead of string matching, pass an
   embedder: `memory.query("where are my keys?", embedder=clip_text_embedder)`.
 
-### 4. Role D dashboard
+### 4. Dashboard
 
 ```python
 snapshot = memory.visualization_snapshot()
@@ -182,7 +183,7 @@ Telemetry is pushed to every subscriber of `memory.bus`:
 | --- | --- |
 | `[STATE]` | `cup: VISIBLE_STATIC -> INTERACTED`, re-acquisition, entity minted |
 | `[GRAPH]` | zone/anchors minted, `RESTING_ON` opened/closed, foreground node minted, `entity merged`, `consolidation sweep` |
-| `[VLM]` | transition-hook failures (Role C queue health) |
+| `[VLM]` | transition-hook failures (semantic engine queue health) |
 | `[QUERY]` | entity resolved, subgraph serialized, answer context ready |
 | `[STORE]` | schema ready, persistence issues |
 | `[SYSTEM]` | memory online, restored from disk, closed |
@@ -201,7 +202,7 @@ memory = ChronicleMemory("data/chronicle.db", bus=bus)
 result = memory.query("where are my cups?")
 result.fallback_answer()  # deterministic answer, no LLM required
 result.to_table()  # markdown table of the 2-hop subgraph
-result.to_prompt()  # complete prompt for Role C's compact LLM
+result.to_prompt()  # complete prompt for the semantic engine's compact LLM
 result.as_dict()  # JSON-safe payload for the dashboard
 ```
 
@@ -250,9 +251,9 @@ Notes:
 
 - A missing entity is classified `OCCLUDED` unless the camera is panning or its
   center has left the frame. The occluder evidence (id + IoS) is attached for
-  Role C.
+  the semantic engine.
 - `LOST` is reached only from `OUT_OF_VIEW` by default. Set
-  `lost_from_occluded=True` if the team wants the archival timeout to apply to
+  `lost_from_occluded=True` if the caller wants the archival timeout to apply to
   long-lived occlusions too.
 - `CONTAINED` objects are expected to be undetectable while their container is
   visible, so they are not demoted to `OCCLUDED`.
@@ -361,7 +362,7 @@ keeper before deleting the removed entity row. Anchors are retained and exactly
 one placement remains terminal. In-memory state/placement intervals are
 normalized, action edges are preserved, and the lifecycle engine is re-seeded
 from the keeper's latest state. The removed id is registered as an alias; later
-Role A frames carrying it are canonicalized before entity creation, so the
+Perception frames carrying it are canonicalized before entity creation, so the
 duplicate is not minted again. Aliases are rebuilt from persisted `merged_from`
 attributes when the database is reopened.
 

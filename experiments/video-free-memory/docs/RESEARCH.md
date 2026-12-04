@@ -22,7 +22,7 @@ not a formal survey. Links were checked on 2026-10-26.
   split, HippoRAG's graph retrieval, and EM-LLM's event segmentation all map cleanly onto a
   three-tier Chronicle vault.
 - **The radical end is model-native memory.** Titans/MemoryLLM store memory in parameters or a
-  latent pool. This is exciting but high-risk for a hackathon; treat it as a north star, not the
+  latent pool. This is exciting but high-risk for a prototype; treat it as a north star, not the
   first implementation.
 
 ## Papers

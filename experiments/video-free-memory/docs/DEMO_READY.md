@@ -62,7 +62,7 @@ what happened around 10 minutes?   (London walk)
 
 - Memory card says **not compiled**: click **Compile memory** only if there is time; otherwise switch to synthetic/walking.
 - VLM/GPU unavailable: queries from precompiled vaults still work.
-- Branch UI fails: open **http://127.0.0.1:8080** and pitch the live graph + memory roadmap.
+- Branch UI fails: open **http://127.0.0.1:8080** and show the live graph + memory roadmap.
 - Do not run `./chronicle.sh test` during the demo (it touches the test app/routes, not the live page, but it is noise).
 
 ## What not to say

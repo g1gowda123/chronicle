@@ -1,18 +1,18 @@
-"""Synthetic Role B demo: static -> interact -> lift -> place -> ask -> restart.
+"""Synthetic memory demo: static -> interact -> lift -> place -> ask -> restart.
 
 No video, no models, no GPU: frames are generated geometrically so the demo is
 fully deterministic.  Run it from the repository root:
 
-    python scripts/demo_role_b.py
+    python scripts/demo_memory.py
 
-The script prints the same telemetry Roles C and D subscribe to, then shows the
+The script prints the same telemetry the semantic engine and dashboard subscribe to, then shows the
 dual-graph statistics, the 2-hop retrieval packet and a persisted answer after
 reopening the SQLite database.
 """
 
 from __future__ import annotations
 
-# ruff: noqa: E402 - allow direct `python scripts/demo_role_b.py` from the repo root
+# ruff: noqa: E402 - allow direct `python scripts/demo_memory.py` from the repo root
 import json
 import sys
 import tempfile
@@ -128,7 +128,7 @@ def memory_frame(t, objects, hands):
 
 
 def vlm_hook(transition, frame) -> None:
-    """Stand-in for Role C's Florence-2 verification queue."""
+    """Stand-in for the semantic engine's Florence-2 verification queue."""
 
     if transition.to_state.value in {"INTERACTED", "HELD"}:
         print(
@@ -144,7 +144,7 @@ def main() -> None:
     bus = EventBus()
     bus.subscribe(lambda event: print(event.format()) if event.tag in SHOW_TAGS else None)
 
-    print("Chronicle Role B demo - nine-state lifecycle + dual temporal graph")
+    print("Chronicle memory demo - nine-state lifecycle + dual temporal graph")
     print(f"SQLite: {db_path}\n")
 
     try:

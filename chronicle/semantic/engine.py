@@ -1,6 +1,6 @@
 """Facade that wires Role C together for the ingestion pipeline.
 
-Typical integration (see docs/ROLE_C.md):
+Typical integration (see docs/SEMANTICS.md):
 
     engine = SemanticEngine(config, on_event=dashboard.push)
     match = engine.identify_zone(keyframe, timestamp=video_t)

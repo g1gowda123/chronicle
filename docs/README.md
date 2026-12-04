@@ -15,13 +15,13 @@ These documents describe the code on `main` today.
 | [`RESEARCH_RESULTS.md`](RESEARCH_RESULTS.md) | Research video QA, ablations and caveats |
 | [`INTEGRATION.md`](INTEGRATION.md) | Runtime integration contract |
 | [`PERCEPTION.md`](PERCEPTION.md) | Perception contract |
-| [`ROLE_B.md`](ROLE_B.md) | Memory and graph contract |
-| [`ROLE_C.md`](ROLE_C.md) | Semantic verification contract |
+| [`MEMORY.md`](MEMORY.md) | Memory and graph contract |
+| [`SEMANTICS.md`](SEMANTICS.md) | Semantic verification contract |
 | [`CALIBRATION.md`](CALIBRATION.md) | Action calibration notes |
 | [`DEMO_PREFLIGHT.md`](DEMO_PREFLIGHT.md) | Demo environment checks |
 | [`RELEASING.md`](RELEASING.md) | Release checklist |
 | [`EVENT_CLIPS.md`](EVENT_CLIPS.md) | Event clip evidence format |
-| [`TASK_REAL_FOOTAGE.md`](TASK_REAL_FOOTAGE.md) | Real-footage task notes |
+| [`REAL_FOOTAGE.md`](REAL_FOOTAGE.md) | Real-footage task notes |
 
 The authoritative evaluation summary is in the root README under **What the
 evaluation numbers mean**. In short:
@@ -44,14 +44,14 @@ architecture claims must not be presented as current results.
 
 | Document | Why it is historical |
 |---|---|
-| [`HACKATHON_PITCH.md`](HACKATHON_PITCH.md) | 30-question pitch, 95 KB memory, older latency numbers |
+| [`PROTOTYPE_NOTES.md`](PROTOTYPE_NOTES.md) | 30-question prototype, 95 KB memory, older latency numbers |
 | [`CHRONICLE_LEARNING_GUIDE.tex`](CHRONICLE_LEARNING_GUIDE.tex) | Combined VFM architecture guide with the 30-question suite |
 | [`CHRONICLE_SHORT.tex`](CHRONICLE_SHORT.tex) | Short VFM guide with the 30-question suite |
 | [`VFM_ARCHITECTURE.tex`](VFM_ARCHITECTURE.tex) | VFM architecture note and 30-question cost table |
 | [`chronicle-spec-condensed.tex`](chronicle-spec-condensed.tex) | Condensed VFM/graph specification |
-| [`NOTICE_BOARD.md`](NOTICE_BOARD.md) | Historical task board and commit log |
-| [`TEAM_STATUS.md`](TEAM_STATUS.md) | Historical team status log |
-| [`SUGGESTIONS.txt`](SUGGESTIONS.txt) | Historical brainstorming notes |
+| [`BACKLOG.md`](BACKLOG.md) | Historical task board and commit log |
+| [`PROGRESS.md`](PROGRESS.md) | Historical progress log |
+| [`SUGGESTIONS.txt`](SUGGESTIONS.txt) | Historical semantic-engine notes |
 
 The committed PDFs were generated from these TeX sources before the current
 product suite existed. They are intentionally left in place as a record; the

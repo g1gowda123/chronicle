@@ -5,7 +5,7 @@ turns labelled captions into per-action acceptance thresholds, so a confident
 `HOLD` is not accepted at the same score as an uncertain `OPEN`, and negative
 examples are rejected instead of inflating recall.
 
-This page is the reproducible record for **NB-08** (`docs/NOTICE_BOARD.md`).
+This page is the reproducible record for **NB-08** (`docs/BACKLOG.md`).
 The shipped defaults in `chronicle/semantic/actions.py` are generated from
 `docs/calibration_labels.holoassist.json`, not from the old 16-caption seed set.
 
@@ -117,7 +117,7 @@ on actions while still measuring the rejection behaviour.
 
 ## Adding labels
 
-Accepted shapes are documented in `docs/ROLE_C.md`:
+Accepted shapes are documented in `docs/SEMANTICS.md`:
 
 ```json
 [
@@ -172,8 +172,8 @@ Suggested loop for a new clip:
 
 ## Related
 
-- [`NOTICE_BOARD.md`](NOTICE_BOARD.md) — task card NB-08 and follow-ups.
-- [`ROLE_C.md`](ROLE_C.md) — calibration API, label shapes and timeline scorer.
-- [`TEAM_STATUS.md`](TEAM_STATUS.md) — Role C status and benchmark history.
+- [`BACKLOG.md`](BACKLOG.md) — task card NB-08 and follow-ups.
+- [`SEMANTICS.md`](SEMANTICS.md) — calibration API, label shapes and timeline scorer.
+- [`PROGRESS.md`](PROGRESS.md) — semantic engine status and benchmark history.
 - `chronicle/semantic/calibration.py` — `CalibrationSample`,
   `suggest_thresholds()`, `evaluate_calibration()` and the CLI.

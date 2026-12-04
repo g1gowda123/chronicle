@@ -1,19 +1,17 @@
-# Task: real-footage annotations for the Role D demo
+# Real-footage annotations for the dashboard demo
 
-**Owner:** teammate with the NVIDIA GPU
-**Reviewer:** Role D (dashboard)
 **Status:** complete
 **Blocked by:** nothing — clips are already in the repo
 
 ## Goal
 
 Turn one of the real glasses clips in `data/real/` into a dashboard-ready
-event stream with real bounding boxes, states and action events. Role D then
+event stream with real bounding boxes, states and action events. Dashboard then
 runs the existing mission-control UI against real footage instead of the
 synthetic clip.
 
 Do **not** rebuild the dashboard. Do **not** record new video. Only produce the
-JSONL described below.
+JSONL described below. This note records the completed annotation workflow.
 
 ## Inputs (already pushed)
 
@@ -126,7 +124,7 @@ Telemetry must use the labeled channels so the right-hand log stays readable:
 
 ## How to generate it
 
-Use the existing Role A pipeline on the GPU machine, then convert its per-frame
+Use the existing perception pipeline on the GPU machine, then convert its per-frame
 output to this contract:
 
 ```bash
@@ -150,7 +148,7 @@ Run these locally before pushing:
 3. Boxes exist at `t=8`, `t=18`, `t=26` and follow the object in
    `runs/holoassist_overlay.mp4`.
 4. The session event points at `/media/real/holoassist_switch_34s.mp4`.
-5. Dashboard smoke test (run from the Role D workspace, after the branch is merged):
+5. Dashboard smoke test (run from the dashboard workspace, after the branch is merged):
 
 ```powershell
 python run_dashboard.py --source jsonl `
@@ -167,7 +165,7 @@ Only the JSONL is new. The video is already in the repo.
 
 ```bash
 git add data/real/holoassist_switch_34s.events.jsonl
-git commit -m "data: HoloAssist Joy-Con annotations for Role D"
+git commit -m "data: HoloAssist Joy-Con annotations for dashboard"
 git push
 ```
 
@@ -179,4 +177,4 @@ detector dumps. Those stay local.
 - [ ] `data/real/holoassist_switch_34s.events.jsonl` is pushed.
 - [x] Overlay video checked at 8/18/26 s.
 - [x] Dashboard shows real boxes, states and at least four actions.
-- [x] Role D has been pinged with the commit SHA.
+- [x] dashboard has been pinged with the commit SHA.

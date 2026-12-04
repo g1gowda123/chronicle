@@ -1,31 +1,31 @@
-# Chronicle — hackathon pitch
+# Chronicle — prototype notes
 
-> **Historical material.** This pitch is kept for context. Its 30-question suite,
+> **Historical material.** These notes are kept for context. Their 30-question suite,
 > 95 KB memory, and cost/latency numbers refer to the earlier VFM prototype, not
 > the current `chronicle eval` product suite (60 deterministic checks) or the
 > research results on `research/vfm-merged`.
 
-**Winning frame:** every other team is making video models faster. You made the video
-unnecessary.
+**Core idea:** compile the video once into a small searchable memory, then answer
+repeated questions without re-watching it.
 
 ---
 
-## The one-liner (memorize this)
+## One-line summary
 
 > "We turn a 15-minute, 249 MB video into a 95 KB searchable memory. Ask it anything — it answers in
 > under a millisecond, with a timestamp and the exact frame. No video, no video model."
 
-Backup line if the demo fails:
+Fallback framing if the demo fails:
 
 > "The point isn't the answer. The point is that the answer came from 95 KB of text, not from
 > re-watching the video."
 
 ---
 
-## 60-second pitch (open with the demo, not the architecture)
+## 60-second walkthrough (start with the demo, not the architecture)
 
 **[Hold up / play the video]**
-"Judges — this is a 15-minute, 249-megabyte video. Every normal system answers a question about it by
+"This is a 15-minute, 249-megabyte video. A normal system answers a question about it by
 re-watching it: decode, sample frames, call a vision model. Seconds and dollars per question."
 
 **[Point to the 95 KB memory]**
@@ -45,12 +45,11 @@ captions, a compressed event ledger, and a few evidence frames. After this, the 
 "And with the language model off, the deterministic path still answers. No model in the answer path."
 
 **[Close]**
-"Everyone here is making video understanding faster. We made the video unnecessary — compile once,
-query in microseconds, show the evidence."
+"The video is optional: compile once, query in microseconds, show the evidence."
 
 ---
 
-## 3-minute pitch
+## 3-minute walkthrough
 
 ### 0:00–0:20 — Hook with the object
 Show the 249 MB file and the 95 KB memory side by side.
@@ -79,18 +78,18 @@ Show the 249 MB file and the 95 KB memory side by side.
 
 ### 2:20–2:45 — Proof and honesty
 - 249 MB → 95 KB; 0.05–0.06 ms vault p50; 0.89 ms cold on the 15-minute walk.
-- Baselines on your own 30-question suite: vault 30/30, Qwen over pack 30/30, graph+Qwen 14/30,
-  9-frame VLM 7/30. **Say "internal regression suite", not "benchmark".**
+- Baselines on the internal 30-question suite: vault 30/30, Qwen over pack 30/30, graph+Qwen 14/30,
+  9-frame VLM 7/30. The suite is an internal regression check, not an external benchmark.
 - One honest limit: "Captions are lossy — fine motion, audio and tiny objects. Evidence makes errors
   inspectable, not invisible."
 
 ### 2:45–3:00 — Close
-> "Not another video LLM. The memory layer that makes one unnecessary for repeated questions. The
-> video is optional."
+> "A memory layer that makes a video model unnecessary for repeated questions. The video is
+> optional."
 
 ---
 
-## Slide deck (5 slides max)
+## Demo slides (5 slides max)
 
 1. **Demo first.** No title slide. Play the clip, ask one question, show the frame.
 2. **The re-watch tax.** One bullet per problem: slow, expensive, coverage depends on sampling.
@@ -118,7 +117,7 @@ Put the architecture diagram on the slide; do not read it. Point at it once.
 
 ---
 
-## Judge Q&A (short answers)
+## Q&A (short answers)
 
 **"Isn't this just captions / RAG?"**
 No. Captions alone cannot answer "when", "how many" or "where" cleanly. We add a salience event
@@ -149,17 +148,17 @@ robotics, coaching. The second question is nearly free.
 
 ---
 
-## Do not say
+## Framing notes
 
-- "First" or "state of the art."
-- "30/30 benchmark" — say "internal regression suite."
-- "Replaces video LLMs" — say "makes one unnecessary for repeated questions."
-- "Zero hallucination" — say "auditable, with citations and evidence."
-- "Real-time" unless you have measured it on the demo machine.
+- Avoid "first" or "state of the art."
+- Describe 30/30 as an internal regression suite, not a benchmark.
+- Say the memory layer makes a video model unnecessary for repeated questions.
+- Say answers are auditable, with citations and evidence.
+- Use "real-time" only when measured on the demo machine.
 
 ---
 
-## The moment that wins
+## Key demo moment
 
 Stop the language model mid-demo, ask again, and show the deterministic answer with a citation.
-Most teams demo a model. You demo a system that does not need one at query time.
+The point is that the system does not need a model at query time.
