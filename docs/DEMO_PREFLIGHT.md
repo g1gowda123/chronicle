@@ -128,7 +128,7 @@ bounded ingestion) to write `evidence/` beside the episode database.
 - The preflight does not click through the browser. Step 4–7 above are still
   manual.
 - It loads the backends once on a single real frame; it does not benchmark
-  throughput. Use `chronicle/benchmark.py` or NB-05 for a full source pass.
+  throughput. Use `chronicle/benchmark.py` or the full source pass in `PERCEPTION.md`.
 - The evidence check proves that extraction works; it does not prove that a
   particular demo question will return a stored strip. Check the questions you
   plan to ask.
@@ -137,8 +137,7 @@ bounded ingestion) to write `evidence/` beside the episode database.
 
 ## Related
 
-- [`BACKLOG.md`](BACKLOG.md) — NB-04 (this script) and NB-05 (full
-  source verification).
-- [`PROGRESS.md`](PROGRESS.md) — current backend and benchmark status.
+- [`STATUS.md`](STATUS.md) — current backend, research results and caveats.
+- [`BENCHMARKS.md`](BENCHMARKS.md) — GraphRAG and LLM baselines.
 - [`PERCEPTION.md`](PERCEPTION.md) — detector/hand/embedder details.
 - [`CALIBRATION.md`](CALIBRATION.md) — action thresholds used by the smoke run.

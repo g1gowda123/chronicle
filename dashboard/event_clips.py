@@ -10,7 +10,7 @@ turns the *events* in that timeline into small, self-contained clips:
         event.json      the trigger, salience score and artifact paths
     data/event_clips/<source>/index.json
 
-That is the bounded recorder described in ``docs/VFM_ARCHITECTURE.tex``:
+That is the bounded recorder described in ``docs/ARCHITECTURE.md``:
 transition / low confidence / label conflict -> salience score -> 3 s pre +
 3 s post clip -> graph + review metadata.  No VLM call is required to make a
 clip; the events that already triggered it are the evidence.

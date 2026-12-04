@@ -259,7 +259,7 @@ from the prototype is not included; tune per camera.
 ### Furniture routing on the living-room clip
 
 Perception emits short-lived `support-sofa-N`/`support-table-N` candidates; memory
-owns the durable `anchor:*` nodes. NB-10 now routes furniture *before* creating
+owns the durable `anchor:*` nodes. Furniture routing now runs *before* creating
 support anchors and maps a support box onto a confirmed furniture anchor with
 `FurnitureRegistry.match_surface()`. On a fresh full `play` replay this reduced
 snapshot furniture rows from **67 to 18** and removed every `anchor:support-*`
@@ -269,7 +269,7 @@ The clip still contains six `sofa` anchors. Visually it has one sofa and one
 armchair; YOLO-World labels the armchair as `sofa`, and a 0.1 s detection still
 passes the two-hit confirmation gate. The consolidation gate correctly refuses
 to merge co-visible boxes, so the remaining work is label/vocabulary and fixture
-tuning (NB-20), not a lower merge threshold.
+tuning on the living-room clip, not a lower merge threshold.
 
 ## Tests
 
@@ -327,7 +327,7 @@ installed, so the colour detector/hands/embedder are the only runnable path):
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | Fallback | colour detector + colour hands + colour embedder | 7 | 19 | 1 | 5.3% | 14.3% | 0.28 s | 0% (--ignore-entity) | FAIL |
 | Production YOLO-World (TASK-F4) | YOLO-World (vocabulary) + colour hands + colour embedder | 7 | 25 | 1 | 4.0% | 14.3% | 0.06 s | 100% | FAIL |
-| Production + NB-07 | YOLO-World (vocabulary) + MediaPipe + OpenCLIP | 7 | 16 | 1 | 6.3% | 14.3% | 0.06 s | n/a (--ignore-entity) | FAIL |
+| Production + labelled timeline | YOLO-World (vocabulary) + MediaPipe + OpenCLIP | 7 | 16 | 1 | 6.3% | 14.3% | 0.06 s | n/a (--ignore-entity) | FAIL |
 | Harness self-check | bundled demo snapshot | 1 | 1 | 1 | 100% | 100% | 0.07 s | 100% | PASS |
 
 The fallback's 19 predictions are all `PICK_UP` on `cup`/`mug` (colour blobs),
@@ -348,7 +348,7 @@ PICK_UP joy-con interaction at t=4.48s (vs. t=4.20s ground truth). Full action
 recall on the remaining assembly steps requires Florence-2 VLM classification
 beyond the rule-based hand-contact classifier.
 
-**NB-07 measured this explicitly.** The labelled timeline is now committed as
+**The labelled-timeline evaluation measured this explicitly.** The labelled timeline is now committed as
 `docs/action_timeline.holoassist.json` and the full-clip production run is
 stored in `docs/action_timeline.holoassist.report.json`:
 
@@ -365,7 +365,7 @@ The timestamps are good; the labels are not. With Florence-2 unavailable, the
 `StubCaptioner` returns `"the hand grasps the joy-con"` for every strip, so the
 rule classifier emits `PICK_UP` 16 times and never predicts `PUT_DOWN`,
 `INSERT_INTO` or `REMOVE_FROM`. This is a caption/classification gap, not a
-timeline-scoring bug. The concrete follow-up is **NB-19**: run the same
+timeline-scoring bug. The concrete follow-up is to run the same
 command with Florence-2 (or a vision LLM) captions and re-calibrate; until then
 the HoloLens action-accuracy bar is not met.
 
@@ -433,7 +433,7 @@ their own `frame_index`, which the runtime also passed as a keyword. The sink
 now merges the payload explicitly and a model-free regression test covers it
 (`tests/test_integration.py`).
 
-### NB-05 — every bundled source end to end
+### Every bundled source end to end
 
 Run on 2026-10-27 with all five registered sources. The full-clip pass uses the
 offline colour backends to verify plumbing for every frame; the bounded pass

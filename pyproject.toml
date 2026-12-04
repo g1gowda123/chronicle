@@ -94,7 +94,7 @@ Repository = "https://github.com/g1gowda123/chronicle"
 Issues = "https://github.com/g1gowda123/chronicle/issues"
 Documentation = "https://github.com/g1gowda123/chronicle/tree/main/docs"
 Changelog = "https://github.com/g1gowda123/chronicle/blob/main/CHANGELOG.md"
-Research = "https://github.com/g1gowda123/chronicle/blob/main/docs/RESEARCH_RESULTS.md"
+Research = "https://github.com/g1gowda123/chronicle/blob/research/spore-perception/docs/research/SPORE_PAPER.md"
 
 [tool.setuptools.packages.find]
 include = ["chronicle*"]

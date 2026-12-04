@@ -1,6 +1,6 @@
 # Event-based clipping and per-event graphs
 
-This is the bounded recorder described in `docs/VFM_ARCHITECTURE.tex`
+This is the bounded recorder described in [`docs/ARCHITECTURE.md`](ARCHITECTURE.md)
 (§*Event-driven evidence and verification*):
 
 ```text

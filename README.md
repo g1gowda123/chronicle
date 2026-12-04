@@ -4,7 +4,7 @@
 
 [![Python](https://img.shields.io/badge/python-3.11%E2%80%933.13-blue)](https://www.python.org/)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
-[![Status: research](https://img.shields.io/badge/status-research-orange)](docs/RESEARCH_RESULTS.md)
+[![Status: research](https://img.shields.io/badge/status-research-orange)](docs/STATUS.md)
 
 Chronicle turns a first-person video into a compact, queryable memory: an
 event-gated object/state graph with timestamps, spatial relations, lifecycle
@@ -204,8 +204,9 @@ separate because they measure different things:
 |---|---:|---|---|
 | `chronicle eval` product suite | 60 | `main` | Deterministic CLI behavior on the bundled 10.6 s demo memory |
 | GraphRAG answer path | 13 | `main` | Citation-grounded answers over handcrafted text contexts |
-| Research video QA | 18 | `research/vfm-merged` | End-to-end questions on two short egocentric clips |
-| HoloAssist long-video diagnostic | 40 | `research/long-video-qa` | One 257 s session; **5/40 (12.5%)**, a diagnostic, not a benchmark result |
+| SPORE clip QA | 22 | `research/spore-perception` | Cook, Switch and Play questions against dense pseudo-GT |
+| Held-out Aria domains | 48 | `research/spore-perception` | Retention and routing on four unseen windows |
+| HoloAssist long-video diagnostic | 40 | `research/spore-perception` | One 257 s session; **5/40 (12.5%)**, a diagnostic, not a benchmark result |
 
 The 60-case product suite is a smoke test that we wrote against our own demo.
 A score of 60/60 is useful for catching CLI regressions, but it is **not**
@@ -231,24 +232,6 @@ scoring-strictness issues, not fabricated facts. See
 [`docs/BENCHMARKS.md`](docs/BENCHMARKS.md) for per-family results and the
 15-minute-video baseline.
 
-### Research evidence
-
-Controlled results from the research branch (`research/vfm-merged`) on two
-egocentric clips:
-
-| System | Cook 45 s | HoloAssist 34 s | Pooled | VLM calls |
-|---|---:|---:|---:|---:|
-| **Chronicle, event planner** | **80.0%** (8/10) | **87.5%** (7/8) | **83.3%** (15/18) | 26 / 13 |
-| Dense 1 FPS baseline | 40.0% (4/10) | 12.5% (1/8) | 27.8% (5/18) | 45 / 34 |
-| Leak-free baseline | 40.0% (4/10) | 62.5% (5/8) | 50.0% (9/18) | 53 / 35 |
-
-These are **small, custom diagnostic suites**, not a standard benchmark. The
-official zone-token matcher is lenient; a strict support audit gives Cook
-location **1/6** rather than 6/6. Full methodology, confidence intervals,
-ablations, and caveats are in
-[`docs/RESEARCH_RESULTS.md`](docs/RESEARCH_RESULTS.md). EgoTempo and Ego4D
-evaluation harnesses live on `experiment/egotempo-benchmark`.
-
 ### Experimental: SPORE perception layer
 
 [`research/spore-perception`](https://github.com/g1gowda123/chronicle/tree/research/spore-perception)
@@ -258,7 +241,7 @@ capsule store (hands, motion, contact proposals, scene embeddings) and runs
 open-vocabulary detection only on the best views selected for a query. It is a
 research branch, not part of `main`.
 
-On the same hand-written QA used above:
+On hand-written clip QA:
 
 | System | Cook | Switch | Play | Detector calls/query |
 |---|---:|---:|---:|---:|
@@ -302,7 +285,10 @@ tests/            model-free unit + integration suite
 
 ## Documentation
 
-- [Documentation guide: current vs historical](docs/README.md)
+- [Documentation guide](docs/README.md)
+- [Architecture](docs/ARCHITECTURE.md)
+- [SPORE status and caveats](docs/STATUS.md)
+- [Roadmap](docs/ROADMAP.md)
 - [Integration and runtime contract](docs/INTEGRATION.md)
 - [Perception contract](docs/PERCEPTION.md)
 - [Memory and graph contract](docs/MEMORY.md)
@@ -310,9 +296,11 @@ tests/            model-free unit + integration suite
 - [GraphRAG benchmarks](docs/BENCHMARKS.md)
 - [Action calibration](docs/CALIBRATION.md)
 - [Demo preflight](docs/DEMO_PREFLIGHT.md)
-- [Research results and audit](docs/RESEARCH_RESULTS.md)
-- [SPORE perception design](docs/research/SPORE.md)
+- [SPORE design](docs/research/SPORE.md)
+- [SPORE paper draft](docs/research/SPORE_PAPER.md)
+- [Grounded state answers](docs/research/STATE.md)
 - [Held-out egocentric domains](docs/research/DOMAINS.md)
+- [Absence calibration](docs/research/ABSENCE.md)
 - [Contributing](CONTRIBUTING.md)
 - [Code of conduct](CODE_OF_CONDUCT.md)
 - [Security policy](SECURITY.md)
@@ -322,10 +310,10 @@ tests/            model-free unit + integration suite
 
 Chronicle is a **research framework**, not a production service.
 
-- The controlled QA suites are small (two clips, 18 questions); standard
-  benchmark results are still in progress.
-- Official location scores are inflated by zone/state answers. The strict
-  support audit is reported alongside them.
+- The controlled QA suites are small: 22 clip questions plus 48 held-out
+  automatic questions. Standard benchmark results are still in progress.
+- SPORE’s headline numbers use dense YOLO-World pseudo-GT. They measure
+  retention and routing, not independent open-world accuracy.
 - Action semantics are limited to the events the geometry/verifier can
   recognise (pickup, placement, containment); fine-grained verbs such as
   slicing or assembling are future work.

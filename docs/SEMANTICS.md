@@ -458,7 +458,7 @@ python -m chronicle.semantic.calibration \
 
 `docs/calibration_labels.example.json` is the small smoke-test fixture. See
 [`docs/CALIBRATION.md`](CALIBRATION.md) for the label provenance, the
-per-action table and the recommended thresholds. NB-18 removed the pre-grasp
+per-action table and the recommended thresholds. Negation-aware rule matching removed the pre-grasp
 `PICK_UP` false positive with negation-aware rule matching, so the real-label
 report is now precision 1.00 / recall 1.00.
 
@@ -556,7 +556,7 @@ The bundled demo example matches `PICK_UP keys @ 1.967 s` against a label at
 `container` column, so container accuracy only becomes comparable when scoring
 a predictions file (or after memory adds the field).
 
-**Real HoloAssist timeline (NB-07).** The hand-labelled file is
+**Real HoloAssist timeline.** The hand-labelled file is
 [`docs/action_timeline.holoassist.json`](action_timeline.holoassist.json) (7
 scorable events from the published annotations) and the scored report is
 [`docs/action_timeline.holoassist.report.json`](action_timeline.holoassist.report.json):
@@ -573,7 +573,7 @@ The timestamp is right; the action class is wrong. This run used the fallback
 `StubCaptioner` (Florence-2 is not installed), which emits
 `"the hand grasps the joy-con"` for every strip, so the rule classifier can
 only produce `PICK_UP`. Re-run the same command with Florence-2 or a vision LLM
-before treating the result as production accuracy; that work is NB-19 on the
+before treating the result as production accuracy; that work is the next step on the
 notice board.
 
 ---
@@ -676,12 +676,12 @@ The suite has **no model downloads and no network access**.
   the schema and fallbacks stay unchanged.
 * Calibration now ships with real HoloAssist labels
   (`docs/calibration_labels.holoassist.json`, 19 labels, precision 1.00 /
-  recall 1.00) and the resulting per-action defaults. NB-18 closed the pre-grasp
-  `PICK_UP` false positive with negation-aware rule matching. The
-  action-timeline labels are committed (`docs/action_timeline.holoassist.json`)
-  but the real score is still 1/7 because Florence-2 is unavailable; NB-19
-  reruns with real VLM captions before the semantic engine “done when” line in
-  `PROGRESS.md` is ticked.
+  recall 1.00) and the resulting per-action defaults. Negation-aware rule
+  matching closed the pre-grasp `PICK_UP` false positive. The action-timeline
+  labels are committed (`docs/action_timeline.holoassist.json`), but the real
+  score is still 1/7 because Florence-2 is unavailable; rerunning with real
+  VLM captions remains open before semantic verification is considered
+  complete.
 * The deterministic embedder is intentionally not CLIP-quality. It exists for
   offline demos/tests; production must install `requirements-semantic-models.txt`.
 * Zone prototypes are in-memory + JSON by default. Memory can persist

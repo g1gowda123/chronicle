@@ -173,7 +173,7 @@ stay two anchors. See `chronicle/graph/furniture.py` and
 
 Known gap: **legacy** duplicate nodes created before this routing (or by a
 detector that changed labels) are not merged yet. Memory owns the graph-level
-consolidation sweep; see `docs/PROGRESS.md`.
+consolidation sweep; see `docs/MEMORY.md`.
 
 ## Answer evidence frames
 

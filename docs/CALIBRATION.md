@@ -5,7 +5,7 @@ turns labelled captions into per-action acceptance thresholds, so a confident
 `HOLD` is not accepted at the same score as an uncertain `OPEN`, and negative
 examples are rejected instead of inflating recall.
 
-This page is the reproducible record for **NB-08** (`docs/BACKLOG.md`).
+This page is the reproducible record for the action-calibration work.
 The shipped defaults in `chronicle/semantic/actions.py` are generated from
 `docs/calibration_labels.holoassist.json`, not from the old 16-caption seed set.
 
@@ -101,7 +101,7 @@ values are already the code defaults.
 | `REMOVE_FROM` | 2 | 2 | 2 | 1.000 | 1.000 |
 | `OTHER` | 5 | 5 | 0 | — | — |
 
-**NB-18** removed the pre-grasp false positive. The caption
+Negation-aware rule matching removed the pre-grasp false positive. The caption
 `"The hand reaches toward the Joy-Con but does not grasp it."` now maps to
 `OTHER` because the rule classifier rejects negated action verbs; the three
 true pickups remain accepted. Precision is now 1.00 with recall 1.00, and the
@@ -172,8 +172,7 @@ Suggested loop for a new clip:
 
 ## Related
 
-- [`BACKLOG.md`](BACKLOG.md) — task card NB-08 and follow-ups.
 - [`SEMANTICS.md`](SEMANTICS.md) — calibration API, label shapes and timeline scorer.
-- [`PROGRESS.md`](PROGRESS.md) — semantic engine status and benchmark history.
+- [`STATUS.md`](STATUS.md) — current research results and caveats.
 - `chronicle/semantic/calibration.py` — `CalibrationSample`,
   `suggest_thresholds()`, `evaluate_calibration()` and the CLI.
