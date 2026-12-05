@@ -1,344 +1,196 @@
-# Chronicle
+# SPORE Perception
 
-**Grounded, auditable episodic memory for egocentric video.**
+**Label-free, interaction-centric sparse episodic memory for open-vocabulary egocentric retrieval and late binding.**
 
 [![Python](https://img.shields.io/badge/python-3.11%E2%80%933.13-blue)](https://www.python.org/)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
-[![Status: research](https://img.shields.io/badge/status-research-orange)](docs/STATUS.md)
+[![Paper Draft](https://img.shields.io/badge/paper-SPORE_SUBMISSION-informational)](docs/research/SPORE_PAPER_SUBMISSION.md)
+[![Parent Project](https://img.shields.io/badge/built%20with-chronicle-lightgrey)](https://github.com/g1gowda123/chronicle)
 
-Chronicle turns a first-person video into a compact, queryable memory: an
-event-gated object/state graph with timestamps, spatial relations, lifecycle
-states, and evidence. Questions are answered from that memory, not by
-re-watching the video.
+**SPORE** (*Sparse Perception & Object Retrieval Engine*) is an experimental perception and episodic memory layer built on the [Chronicle](https://github.com/g1gowda123/chronicle) framework. Instead of running an open-vocabulary detector or vision-language model (VLM) densely on every video frame, SPORE follows a **perceive less, name later** design:
 
-The Python distribution is **`chronicle-memory`**; the import package and
-command remain **`chronicle`**. This avoids the unrelated `chronicle` package
-already on PyPI.
+1. **Ingest once, label-free:** Retain sparse keyframes gated by affine-compensated visual change and hand presence, build object-agnostic interaction capsules (`ObjectCapsule`, `ActionCapsule`, `SceneCapsule`) embedded with OpenCLIP, and store compressed context keyframes in a two-tier split index (`index.json` + lazy JPEG evidence blobs).
+2. **Bind semantics only at query time:** Answer queries via a budgeted open-vocabulary detector (`SporeQueryEngine.answer`), a label-free visual-crop localizer (`SporeQueryEngine.query_visual`, aligned with Ego4D-VQ2D), or zero-detector-call keyframe retrieval for downstream VLMs (`SporeQueryEngine.retrieve_contexts`).
 
-The design goal is **not** another video chatbot. It is a memory substrate that
-can answer grounded questions deterministically, cite its evidence, and call a
-vision-language model only when it adds value.
-
-## Why Chronicle
-
-- **Compile once, query many.** A 15-minute video becomes a small memory.
-  Repeated questions do not re-decode the video or re-run a video model.
-- **Auditable answers.** Every answer carries a timestamp, a relation, and a
-  citation. Unknown entities return an explicit “I don’t have that in my
-  memory” instead of a plausible guess.
-- **VLM optional.** On the grounded QA suite, Florence-2 captions can be
-  disabled without changing accuracy. The deterministic semantic verifier still
-  runs; see the research notes for the exact distinction.
-- **Built for egocentric video.** Motion gating suppresses redundant frames,
-  hands and objects are tracked through occlusion, and object state is modelled
-  over time rather than per frame.
-
-## What it does
-
-```text
-video ──► perception ──► event graph ──► query planner ──► answer
-          motion gate    9-state lifecycle   intent + graph    text + timestamp
-          YOLO-World     dual graph         2-hop GraphRAG    + citation + frame
-          hands/tracks   SQLite projection  optional VLM
-```
-
-Given a question such as *“Where are my keys?”*, Chronicle returns the last
-known location, the time it was observed, and the evidence used. For
-event-centric questions it can count instances, resolve aliases, and answer
-first-touch / destination / inventory queries from graph structure.
+---
 
 ## Architecture
 
 ```mermaid
 flowchart LR
-  V[Egocentric video] --> P[Perception<br/>motion gate · YOLO-World · hands]
-  P --> G[Event graph<br/>9-state lifecycle · dual graph]
-  G --> Q[Query engine<br/>planner · 2-hop GraphRAG]
-  Q --> A[Answer<br/>timestamp · citation · frame]
-  G -. optional .-> S[Semantic verifier<br/>Florence-2 / Qwen]
-  S -. evidence .-> G
+  V[Egocentric Video<br/>4 fps, 640px] --> G[Sparse Causal Gate<br/>Affine residual · MediaPipe hands]
+  G --> C[Label-Free Capsules<br/>Proposals · OpenCLIP · Contacts]
+  C --> S[Two-Tier Split Store<br/>index.json + lazy JPEG contexts]
+  S --> D[Late-Binding Detector<br/>answer · cached YOLO-World]
+  S --> R[VLM Context Reader<br/>retrieve_contexts · 0 det calls]
+  S --> Q[Visual-Crop Localizer<br/>query_visual · Ego4D-VQ2D]
 ```
 
-| Layer | What it does |
-|---|---|
-| Perception | Background-masked motion, open-vocabulary detection, hand landmarks, tracking with re-ID, appearance attributes |
-| Memory | Nine-state object lifecycle, support/containment relations, background anchors + foreground events, SQLite projection |
-| Semantics | Event-triggered clip verification, action/state evidence, optional captioning |
-| Query | Deterministic planner, 2-hop GraphRAG retrieval, alias-aware entity resolution, explicit abstention |
-| Interface | CLI, Python API, NiceGUI dashboard, JSON/CSV/ZIP exports |
+| Stage | Implementation | Purpose |
+|---|---|---|
+| Sparse causal ingest | `SporePerceiver` (`chronicle/perception/spore.py`) | Affine camera-motion compensation, change/hand/pan/max-gap triggers (~0.3–0.5 keyframes/s) |
+| Label-free capsules | `CapsuleStore` (`chronicle/perception/capsules.py`) | Hand-lattice, motion, saliency & grid proposals; OpenCLIP embeddings; 300-capsule eviction budget |
+| Two-tier split store | `CapsuleStore.save(..., split=True)` | Separates metadata/packed float16 embeddings (`index.json`) from lazy JPEG context keyframes (`_evidence/`) |
+| Late-binding detector | `SporeQueryEngine.answer` | Routes to top capsules/contexts and runs YOLO-World with in-place cached CLIP text features |
+| VLM frame retriever | `SporeQueryEngine.retrieve_contexts` | Selects chronologically diverse keyframes (`RetrievedContext`) with **0 detector calls** |
+| Visual-crop query | `SporeQueryEngine.query_visual` | Batched OpenCLIP + HSV crop matching for label-free visual localization (Ego4D-VQ2D harness) |
 
-## Try it in 60 seconds
+---
 
-The first-run path is deliberately model-free. You do **not** need a GPU, a
-video file, YOLO weights, Florence-2, or the dashboard:
+## Quickstart
+
+### Installation
 
 ```bash
+git clone https://github.com/g1gowda123/spore-perception.git
+cd spore-perception
 python -m venv .venv
 source .venv/bin/activate
-pip install "git+https://github.com/g1gowda123/chronicle.git@main"
 
-chronicle doctor
-chronicle demo
-chronicle ask "where is my cup?"
-chronicle ask "what did I do?"
-chronicle ask "what did I do at 5 seconds?"
-chronicle ask "what did I do between 5 and 8 seconds?"
-chronicle ask "where was the cup at 3 seconds?"
-chronicle ask "what did I pick up?"
-chronicle ask "is the cup on the kitchen counter?"
-chronicle ask "how many cups are there?"
-chronicle eval
+# Core + dev tools (runs all unit tests without GPU weights)
+pip install -e ".[dev]"
+
+# Optional GPU perception stack (YOLO-World, MediaPipe, OpenCLIP, PyTorch)
+pip install -e ".[perception]"
 ```
 
-Until the first PyPI release, install the current release from `main`. To work
-on the code, clone the repository and run `pip install -e ".[dev]"` (see
-[Development](#development)).
-
-`chronicle demo` generates a 10.6-second synthetic pick-and-place scene, compiles
-it into SQLite, runs location/event queries, and reopens the database to prove
-that the answer survives a process restart. `chronicle ask` without `--db`
-loads the same memory bundled with the package.
-
-`chronicle doctor` checks the core install, optional feature layers, CUDA, model
-weights, and the bundled memory. It exits non-zero only when something required
-is missing.
-
-`chronicle eval` runs 60 deterministic checks against the bundled demo memory:
-locations, support surfaces, events, first/last-seen timestamps, counts,
-appearance, surface inventories, interaction summaries, yes/no questions, and
-honest abstentions.
-It prints a score and exits non-zero on failure. This is a product smoke suite,
-not a research benchmark; it deliberately uses no model, judge, or network, and
-its score tests CLI behavior rather than perception or reasoning accuracy.
-
-The same memory is available as a Python object:
+### Python API
 
 ```python
-from chronicle import ChronicleMemory
-from chronicle.demo_data import demo_db_path
+from pathlib import Path
+from chronicle.perception.capsules import CapsuleStore
+from chronicle.perception.spore import SporeConfig, SporePerceiver, SporeQueryEngine
 
-with ChronicleMemory(demo_db_path(), read_only=True) as memory:
-    result = memory.query("where is my cup?")
-    print(result.fallback_answer())
+# 1. Label-free sparse ingest (no object detector invoked)
+perceiver = SporePerceiver(SporeConfig(max_capsules=300))
+store = perceiver.ingest("path/to/egocentric_video.mp4")
+
+# Save as two-tier split store (index.json + lazy JPEG evidence directory)
+store.save(Path("runs/session/store.json"), split=True)
+
+# 2. Query with budgeted late binding or label-free VLM retrieval
+loaded = CapsuleStore.load(Path("runs/session/store.json"))
+engine = SporeQueryEngine(loaded, SporeConfig())
+
+# Path A: Late-binding open-vocabulary localization
+ans = engine.answer("Where is my cup?")
+print(ans.answer, ans.evidence_bytes, engine.detector_calls)
+
+# Path B: Zero-detector-call keyframe retrieval for a downstream VLM
+contexts = engine.retrieve_contexts("What is the person slicing?", top_k=5, chronological=True)
+print([c.as_dict() for c in contexts])
 ```
 
-| Command | Models required | Purpose |
-|---|---|---|
-| `chronicle demo` | none | Generate and query a synthetic memory |
-| `chronicle ask` | none (template answerer) | Query the bundled or persisted memory |
-| `chronicle eval` | none | Run the 60-case deterministic product suite |
-| `chronicle doctor` | none | Diagnose install, CUDA, weights, demo data |
-| `chronicle sources` | none | List bundled/demo video sources |
-| `chronicle run` | perception extra | Ingest a real video |
-| `chronicle serve` | UI extra | Launch the optional dashboard |
+For visual-crop localization without class labels:
 
-### Optional feature layers
-
-The core install contains the memory, graph, query engine, CLI, and demo. Add
-only the layer you need:
-
-From a source checkout:
-
-```bash
-pip install ".[perception]"       # YOLO-World, MediaPipe, OpenCLIP, torch
-pip install ".[semantic-models]"  # Florence-2 / local transformer models
-pip install ".[ui]"               # NiceGUI dashboard (`chronicle serve`)
+```python
+# Path C: Visual-crop query (e.g., Ego4D-VQ2D)
+visual_ans = engine.query_visual(query_crop_bgr, candidate_frames=8, prefer_latest=True)
 ```
 
-If you installed the package from GitHub instead, use the same extras on the
-distribution name, for example:
+---
 
-```bash
-pip install "chronicle-memory[perception] @ git+https://github.com/g1gowda123/chronicle.git@main"
-```
+## Measured Results & Systems Findings
 
-The UI is intentionally not a core dependency. `chronicle run`, `ask`, `demo`,
-`sources`, and `doctor` all work without NiceGUI, FastAPI, or a browser.
+Full details, ablations, and protocols are documented in [docs/research/SPORE_PAPER_SUBMISSION.md](docs/research/SPORE_PAPER_SUBMISSION.md) and [docs/research/SPORE_PAPER.md](docs/research/SPORE_PAPER.md).
 
-Event-clip verification additionally uses `ffmpeg` to extract the pre/contact/
-post audit frames. Install it at the system level; `chronicle demo` does not
-need it.
+### 1. Sparse Late-Binding Localization & Efficiency
 
-### Perception demo
+Evaluated on consumer hardware (NVIDIA RTX 4060 Laptop, 8 GB VRAM) against dense 4 fps `YOLO-World-S` pseudo-ground-truth:
 
-```bash
-pip install ".[perception]"
-python scripts/fetch_assets.py
-python scripts/make_demo.py
-python -m chronicle.perception data/demo/chronicle_demo.mp4 \
-  --detector color --hands color --embedder color \
-  --jsonl runs/demo.jsonl --clips-dir runs/demo_clips
-```
+| Session | Semantic | `loc@0.3` | `loc@0.5` | Mean IoU | Compact Store | Calls / Query | Dense Calls |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Aria Cook (45 s) | .70 | 1.00 | 1.00 | .826 | 3.11 MB | 7.9 | 150 |
+| HoloAssist Switch (34 s) | .875 | .75 | .75 | .611 | 1.95 MB | 7.4 | 128 |
+| Aria Play (45 s) | 1.00 | .667 | .667 | .475 | 3.11 MB | 5.0 | 150 |
+| HoloAssist `z210` (257 s, 300 caps) | .05 | 1.00 | 1.00 | .770 | 7.55 MB | 12.7 | 962 |
 
-### Dashboard (optional)
+- **Real human action annotations** (HoloAssist `switch_34s`, 12 events): **1.00** recall at temporal IoU `0.1`, **0.917** recall at IoU `0.2–0.3` (precision `0.792` at IoU `0.2`).
+- **Evidence touched per query:** `34.6–66.3 KB` (`0.5–2.1%` of the compact split store).
 
-```bash
-pip install ".[ui]"
-./chronicle.sh preflight
-chronicle serve --source synthetic --auto-run
-# open http://127.0.0.1:8080
-```
+### 2. Pareto Comparison: `SPORE + VLM` vs. `Uniform + VLM`
 
-### Semantic + GraphRAG evaluation
+Strict un-timestamped protocol (`at_time=None`, zero temporal leakage) using `Qwen2.5-VL-3B` ($k=5$ keyframes on a $2\times 3$ contact sheet) via [`scripts/spore_vlm_pareto.py`](scripts/spore_vlm_pareto.py):
 
-```bash
-pip install ".[semantic-models]"
-ollama pull qwen2.5:7b-instruct
-python -m chronicle.semantic.evaluation
-python scripts/benchmark_llm.py --backend all
-```
-
-### Development
-
-```bash
-pip install -e ".[dev]"
-python -m pytest
-```
-
-## What the evaluation numbers mean
-
-Chronicle has several different evaluation sets. They are deliberately kept
-separate because they measure different things:
-
-| Suite | Cases | Where it lives | What it measures |
-|---|---:|---|---|
-| `chronicle eval` product suite | 60 | `main` | Deterministic CLI behavior on the bundled 10.6 s demo memory |
-| GraphRAG answer path | 13 | `main` | Citation-grounded answers over handcrafted text contexts |
-| SPORE clip QA | 22 | `research/spore-perception` | Cook, Switch and Play questions against dense pseudo-GT |
-| Held-out Aria domains | 48 | `research/spore-perception` | Retention and routing on four unseen windows |
-| HoloAssist long-video diagnostic | 40 | `research/spore-perception` | One 257 s session; **5/40 (12.5%)**, a diagnostic, not a benchmark result |
-
-The 60-case product suite is a smoke test that we wrote against our own demo.
-A score of 60/60 is useful for catching CLI regressions, but it is **not**
-evidence of general video understanding or reasoning accuracy. The research
-numbers below use separate, much smaller question sets and are reported with
-their limitations. The product suite was last verified at 60/60 on Python 3.12
-and 3.13 from a built wheel on 2026-10-30.
-
-## Benchmarks
-
-GraphRAG answer path on the repository’s 13 handcrafted text cases
-(location, last-seen time, action, multi-hop, appearance, unknown):
-
-| Answer path | Model | Pass | Citation precision | Latency (mean) | Tokens |
-|---|---|---:|---:|---:|---:|
-| Deterministic template | — | **100%** | **100%** | 0.00 s | 0 |
-| Local LLM | `qwen2.5:7b-instruct` | 77% | **100%** | 0.53 s | 4,546 |
-| Cloud LLM | `gemini-2.5-flash-lite` | 77% | **100%** | 1.63 s | 4,835 |
-
-The template path is the evaluation reference, so its 100% is by construction.
-Both LLM paths produced **zero crash/hallucinated citations**; missed cases were
-scoring-strictness issues, not fabricated facts. See
-[`docs/BENCHMARKS.md`](docs/BENCHMARKS.md) for per-family results and the
-15-minute-video baseline.
-
-### Experimental: SPORE perception layer
-
-[`research/spore-perception`](https://github.com/g1gowda123/chronicle/tree/research/spore-perception)
-tests a different perception strategy: **perceive less, name later**. Instead
-of running YOLO-World on every sampled frame, SPORE keeps a small label-free
-capsule store (hands, motion, contact proposals, scene embeddings) and runs
-open-vocabulary detection only on the best views selected for a query. It is a
-research branch, not part of `main`.
-
-On hand-written clip QA:
-
-| System | Cook | Switch | Play | Detector calls/query |
+| Benchmark (Questions) | Uniform-5 + VLM | SPORE-5 + VLM | SPORE + YOLO-World | Dense YOLO Calls |
 |---|---:|---:|---:|---:|
-| `main` research path | **8/10** | **7/8** | n/a | dense (one per frame) |
-| SPORE | 7/10 | 7/8 | 4/4 | **5.0–7.9** |
+| `cook_45s` (10) | **.600** | **.600** | .400 (11.8 calls) | 150 |
+| `switch_34s` (8) | .375 | **.500** | **.500** (8.25 calls) | 128 |
+| `eat_0_45s` (6) | .500 | **.667** | **.667** (8.33 calls) | 150 |
+| `clean_0_45s` (6) | **.833** | .667 | .000 (9.0 calls) | 150 |
+| `play_3_45s` (6) | **.333** | **.333** | .167 (5.0 calls) | 150 |
+| `play_45s` (4) | .000 | .000 | **.750** (6.75 calls) | 150 |
+| `aria_multi_225s` (14, 225 s) | .500 | **.571** | .357 (13.0 calls) | 750 |
+| `z210_257s` (40, 257 s) | .050 | **.125** | .025 (13.97 calls) | 1,025 |
+| **Aggregate (94 Qs)** | .298 (28/94) | **.351 (33/94)** | .234 (22/94) | 2,603 |
 
-SPORE is **not an accuracy improvement** over the current path in this
-comparison: it is one question worse on Cook and equal on Switch. Its measured
-advantage is compute and storage—roughly 5–8 detector calls per query instead
-of 128–150 dense calls, with 4.7–7.7 MB capsule stores. Ingest is not free:
-building the store takes about 19–27 s for a 34–45 s clip. The Cook regressions
-are a shelf/countertop support error and a plate-destination tracking error,
-not a reason to tune on Cook.
+### 3. Key Systems Findings
 
-A separate four-domain held-out check (eating, cleaning, social, outdoor Aria
-Gen 2 windows) produced 48 automatic questions at semantic 1.000, loc@.30
-.875, mean IoU .681, and 4.46 detector calls/query. Those questions and
-reference boxes both come from dense YOLO-World, so they measure retention and
-routing, not independent accuracy. See
-[`docs/research/DOMAINS.md`](docs/research/DOMAINS.md) and
-[`docs/research/SPORE.md`](docs/research/SPORE.md) for caveats and negative
-results.
+1. **Full Context Frames >> Tight Crops:** Removing retained full context frames collapses Cook `loc@0.3` from `1.00` to `0.25` and Switch from `0.75` to `0.00`; context-first binding cuts detector calls by **42–57%** with zero answer regressions.
+2. **In-Place Vocabulary Caching (~15× speedup):** Updating live `YOLOWorld` predictor text embeddings in-place cuts prompt-switching overhead from `~2.1 s` (`set_classes`) to `0.11–0.14 s`.
+3. **Prompt-Set Non-Compositionality in `C2fAttn`:** Controlled probes show YOLO-World-v2's four text-conditioned `C2fAttn` layers alter visual features across active prompt lists, explaining why naive multi-class prompt concatenation degrades single-target recall.
 
-## Repository layout
+---
+
+## Running Tests & Benchmarks
+
+### Unit Tests (model-free, no GPU required)
+
+```bash
+# SPORE perception, retrieval, VQ2D, and calibration tests
+pytest tests/test_spore*.py tests/test_eval_vq2d.py
+```
+
+### Evaluation Harnesses
+
+```bash
+# Restore sample LFS-tracked local video clips (no git-lfs binary required)
+python scripts/fetch_lfs_clips.py
+
+# Run 4-way Pareto benchmark (Uniform+VLM vs SPORE+VLM vs SPORE+Detector)
+python scripts/spore_vlm_pareto.py --suite all --model qwen2.5vl:3b --k 5
+
+# Run causal Ego4D-VQ2D visual-crop evaluation (requires Ego4D annotations + clips)
+python scripts/eval_vq2d.py --annotations /path/to/vq_val.json --clips-dir /path/to/clips
+
+# Run dense-pseudo-GT late-binding benchmark on a single clip
+python scripts/spore_real_bench.py --clip data/real/aria_cook_45s.mp4 --qa data/qa/cook_45s.json
+```
+
+---
+
+## Repository Layout
 
 ```text
-chronicle/
-  perception/     motion gating, detection, hands, tracking, clips
-  graph/          lifecycle, dual graph, planner, query, memory
-  semantic/       verification, calibration, GraphRAG, evaluation
-  storage/        SQLite schema + persistence
-  ui/             NiceGUI dashboard (optional extra)
-  demo.py         model-free synthetic scene and bundled-memory generator
-  demo_data/      bundled SQLite memory used by `chronicle ask`
-  evaluation_data/ deterministic product suite used by `chronicle eval`
-  doctor.py       environment diagnostics (`chronicle doctor`)
-docs/             architecture, contracts, benchmarks, calibration
-scripts/          demos, asset fetch, LLM benchmark, evidence fixtures
-tests/            model-free unit + integration suite
+chronicle/perception/
+  spore.py              SporePerceiver, SporeQueryEngine, retrieve_contexts, query_visual
+  capsules.py           CapsuleStore, ObjectCapsule, ContextFrame, split store I/O
+  detector.py           YOLO-World wrapper with in-place CLIP text feature caching
+  embedder.py           OpenCLIP ViT-B/32 image/text embedder + color fallback
+  hands.py              MediaPipe hand landmarker + skin fallback
+  motion.py             Affine camera-motion estimator
+scripts/
+  eval_vq2d.py          Ego4D-VQ2D causal visual-crop evaluation harness
+  spore_vlm_pareto.py   4-way Pareto benchmark (Uniform+VLM, SPORE+VLM, SPORE+Detector)
+  spore_real_bench.py   Local clip pseudo-GT & ablation benchmark
+  fetch_lfs_clips.py    Pure-Python Git LFS clip fetcher with SHA-256 verification
+docs/research/
+  SPORE_PAPER_SUBMISSION.md   Focused 8-page paper draft
+  SPORE_PAPER.md              Extended technical report & negative experiments
+  SPORE.md                    Design log & iteration history
+  STATE.md, DOMAINS.md, ABSENCE.md, HANDOFF.md
+tests/
+  test_spore*.py, test_eval_vq2d.py
 ```
 
-## Documentation
+---
 
-- [Documentation guide](docs/README.md)
-- [Architecture](docs/ARCHITECTURE.md)
-- [SPORE status and caveats](docs/STATUS.md)
-- [Roadmap](docs/ROADMAP.md)
-- [Integration and runtime contract](docs/INTEGRATION.md)
-- [Perception contract](docs/PERCEPTION.md)
-- [Memory and graph contract](docs/MEMORY.md)
-- [Semantic verification contract](docs/SEMANTICS.md)
-- [GraphRAG benchmarks](docs/BENCHMARKS.md)
-- [Action calibration](docs/CALIBRATION.md)
-- [Demo preflight](docs/DEMO_PREFLIGHT.md)
-- [SPORE design](docs/research/SPORE.md)
-- [SPORE paper draft](docs/research/SPORE_PAPER.md)
-- [Grounded state answers](docs/research/STATE.md)
-- [Held-out egocentric domains](docs/research/DOMAINS.md)
-- [Absence calibration](docs/research/ABSENCE.md)
-- [Contributing](CONTRIBUTING.md)
-- [Code of conduct](CODE_OF_CONDUCT.md)
-- [Security policy](SECURITY.md)
-- [Changelog](CHANGELOG.md)
+## Limitations
 
-## Status and limitations
-
-Chronicle is a **research framework**, not a production service.
-
-- The controlled QA suites are small: 22 clip questions plus 48 held-out
-  automatic questions. Standard benchmark results are still in progress.
-- SPORE’s headline numbers use dense YOLO-World pseudo-GT. They measure
-  retention and routing, not independent open-world accuracy.
-- Action semantics are limited to the events the geometry/verifier can
-  recognise (pickup, placement, containment); fine-grained verbs such as
-  slicing or assembling are future work.
-- The deterministic semantic verifier matters even when captions are disabled;
-  “VLM optional” refers to caption content on grounded questions, not to
-  removing the verifier.
-- SPORE is an experimental branch. It demonstrates a large query-time compute
-  reduction, but not an accuracy improvement over `main`; its independent
-  annotation check is still unresolved.
-- APIs may change before a stable release.
-
-## Citation
-
-If you use Chronicle in research, cite the repository:
-
-```bibtex
-@software{chronicle2026,
-  title   = {Chronicle: Grounded Egocentric Episodic Memory},
-  author  = {{Chronicle contributors}},
-  year    = {2026},
-  url     = {https://github.com/g1gowda123/chronicle}
-}
-```
+- **Pseudo-GT & local clip scale:** Local object-localization tables use dense `YOLO-World-S` pseudo-GT rather than independent human bounding-box annotations; public Ego4D-VQ2D / EgoTempo evaluation scripts are wired and pending dataset access.
+- **Unverified physical absence:** Neither open-vocabulary detector non-detection nor CLIP scene-recall scores reliably prove physical absence (`eat_1`–`eat_3`, `walk_1` studies in [docs/research/ABSENCE.md](docs/research/ABSENCE.md)).
+- **2D spatial state boundaries:** Heuristic 2D overlap and optional SegFormer surface masks do not reliably resolve floor/truncated-furniture support or held states without VLM reading ([docs/research/STATE.md](docs/research/STATE.md)).
 
 ## License
 
-MIT. See [LICENSE](LICENSE). Third-party datasets and model weights retain their
-own licenses; Ego4D videos are not redistributed here.
+MIT — see [LICENSE](LICENSE). Third-party datasets and model weights retain their respective licenses; Ego4D videos are not redistributed in this repository.
