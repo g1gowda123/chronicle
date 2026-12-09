@@ -99,7 +99,10 @@ def test_media_type_uses_video_suffix(tmp_path: Path) -> None:
     assert media_type(tmp_path / "clip.unknown") == "video/mp4"
 
 
-@pytest.mark.skipif(not DEMO.is_file(), reason="demo clip is not present")
+@pytest.mark.skipif(
+    not DEMO.is_file() or DEMO.stat().st_size < 1024,
+    reason="demo clip is not hydrated",
+)
 def test_probe_video_reads_the_demo_clip() -> None:
     probe = probe_video(DEMO)
     assert probe is not None

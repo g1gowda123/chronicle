@@ -115,7 +115,7 @@ def test_dashboard_headless_routes_and_exports(tmp_path: Path) -> None:
         checked = 0
         for source in SOURCES:
             video = source.video_path(repo_data)
-            if not video.is_file():
+            if not video.is_file() or video.stat().st_size <= 1024:
                 continue
             with state.lock:
                 state.source = source
@@ -126,6 +126,16 @@ def test_dashboard_headless_routes_and_exports(tmp_path: Path) -> None:
             assert response.headers["content-type"].startswith("video/"), source.key
             assert len(response.content) > 1024, source.key
             checked += 1
+        if checked == 0:
+            synth = tmp_path / "synthetic_player.mp4"
+            synth.write_bytes(b"\x00\x00\x00\x18ftypmp42" + b"0" * 2048)
+            with state.lock:
+                state.video = synth
+            response = client.get("/source-video")
+            assert response.status_code == 200
+            assert response.headers["content-type"].startswith("video/")
+            assert len(response.content) > 1024
+            checked = 1
         assert checked > 0
 
         # 7. Missing source-video returns 404 cleanly

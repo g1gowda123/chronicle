@@ -67,13 +67,29 @@ class SourcesCliTest(unittest.TestCase):
 
     def test_run_synthetic_cli(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
+            data_dir = ROOT / "data"
+            if not DEMO.is_file() or DEMO.stat().st_size < 1024:
+                import cv2
+                import numpy as np
+
+                data_dir = Path(tmp) / "data"
+                demo_video = data_dir / "demo" / "chronicle_demo.mp4"
+                demo_video.parent.mkdir(parents=True, exist_ok=True)
+                writer = cv2.VideoWriter(
+                    str(demo_video), cv2.VideoWriter_fourcc(*"mp4v"), 4.0, (160, 120)
+                )
+                frame = np.zeros((120, 160, 3), dtype=np.uint8)
+                for _ in range(6):
+                    writer.write(frame)
+                writer.release()
+
             db = Path(tmp) / "smoke.db"
             buffer = io.StringIO()
             with redirect_stdout(buffer):
                 code = cli.main(
                     [
                         "--data-dir",
-                        str(ROOT / "data"),
+                        str(data_dir),
                         "run",
                         "--source",
                         "synthetic",
