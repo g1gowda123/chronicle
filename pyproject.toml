@@ -83,10 +83,14 @@ dev = [
 [project.scripts]
 chronicle = "chronicle.cli:main"
 chronicle-perception = "chronicle.perception.cli:main"
+spore = "chronicle.perception.spore_cli:main"
 chronicle-semantic-demo = "chronicle.semantic.demo:main"
 chronicle-semantic-calibrate = "chronicle.semantic.calibration:main"
 chronicle-semantic-timeline = "chronicle.semantic.timeline:main"
 chronicle-semantic-eval = "chronicle.semantic.evaluation:main"
+
+[project.entry-points."chronicle.backends"]
+spore = "chronicle.perception.spore_backend:SporeBackend"
 
 [project.urls]
 Homepage = "https://github.com/g1gowda123/chronicle"

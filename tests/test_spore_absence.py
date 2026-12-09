@@ -52,7 +52,7 @@ def _row(term: str, present: bool, scores: list[float | None], stamps: list[floa
                 "score": score,
                 "present_at": present,
             }
-            for stamp, score in zip(stamps, scores)
+            for stamp, score in zip(stamps, scores, strict=True)
         ],
     }
 

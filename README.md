@@ -132,6 +132,15 @@ Strict un-timestamped protocol (`at_time=None`, zero temporal leakage) using `Qw
 
 ---
 
+### Unix CLI (`spore`)
+
+```bash
+spore ingest path/to/egocentric_video.mp4 --out runs/session/store.json
+spore inspect runs/session/store.json
+spore retrieve runs/session/store.json "what is the person slicing?" --top-k 5
+printf "where is my cup?\nwhere are my keys?\n" | spore ask runs/session/store.json -
+```
+
 ## Running Tests & Benchmarks
 
 ### Unit Tests (model-free, no GPU required)
@@ -163,7 +172,14 @@ python scripts/spore_real_bench.py --clip data/real/aria_cook_45s.mp4 --qa data/
 
 ```text
 chronicle/perception/
-  spore.py              SporePerceiver, SporeQueryEngine, retrieve_contexts, query_visual
+  spore.py              Thin public facade re-exporting SPORE submodules
+  spore_models.py       SporeConfig, SporeAnswer, Binding, RetrievedContext, StateQuery
+  spore_utils.py        Stateless image, geometry, HSV, and NMS helpers
+  spore_parsing.py      Stateless query parsing, aliases, and spatial relation matching
+  spore_perceiver.py    SporePerceiver (sparse causal ingest + capsule eviction)
+  spore_engine.py       SporeQueryEngine (late binding, retrieve_contexts, query_visual)
+  spore_cli.py          Composable Unix CLI (`spore ingest|inspect|retrieve|ask`)
+  spore_backend.py      Chronicle MemoryBackend plugin adapter
   capsules.py           CapsuleStore, ObjectCapsule, ContextFrame, split store I/O
   detector.py           YOLO-World wrapper with in-place CLIP text feature caching
   embedder.py           OpenCLIP ViT-B/32 image/text embedder + color fallback
