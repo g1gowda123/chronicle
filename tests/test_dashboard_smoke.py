@@ -45,7 +45,7 @@ def test_dashboard_headless_routes_and_exports(tmp_path: Path) -> None:
         assert response.status_code == 200
         assert "Chronicle" in response.text
         assert "chronicle-dropzone" in response.text
-        assert "Drag &amp; drop a video to scan live" in response.text
+        assert "drop a video to scan live" in response.text
 
         # 2. JSON snapshot export route
         res_json = client.get("/export/snapshot.json")

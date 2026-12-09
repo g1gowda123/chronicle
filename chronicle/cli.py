@@ -348,7 +348,11 @@ def cmd_export(args: argparse.Namespace) -> int:
 
     target = Path(args.target).expanduser() if args.target else demo_db_path()
     try:
-        payload = load_export_payload(target, backend=args.backend)
+        payload = load_export_payload(
+            target,
+            backend=args.backend,
+            transcript=getattr(args, "transcript", None),
+        )
     except (FileNotFoundError, sqlite3.DatabaseError, ValueError) as exc:
         raise SystemExit(str(exc)) from exc
 
@@ -368,10 +372,53 @@ def cmd_export(args: argparse.Namespace) -> int:
         payload,
         out_dir,
         wikilinks=(args.format == "obsidian"),
+        date_str=getattr(args, "date", None),
     )
     summary["format"] = args.format
     print(json.dumps(summary, indent=2))
     return 0
+
+
+def cmd_watch(args: argparse.Namespace) -> int:
+    from chronicle.watch import scan_once, watch_loop
+
+    inbox = Path(args.inbox).expanduser()
+    if not inbox.is_dir():
+        raise SystemExit(f"inbox directory not found: {inbox}")
+
+    chosen_backend = getattr(args, "backend", "auto")
+    backend_kwargs: dict[str, object] = {}
+    if chosen_backend in {"auto", "chronicle"}:
+        backend_kwargs["perception_config"] = _perception_config(args)
+        backend_kwargs["semantic_config"] = _semantic_config(args, default_llm="template")
+
+    kwargs = {
+        "vault_dir": args.vault_dir,
+        "obsidian_dir": args.obsidian_dir,
+        "backend": chosen_backend,
+        "whisper_backend": args.whisper,
+        "max_frames": args.max_frames,
+        "delete_source": args.delete_source,
+        "backend_kwargs": backend_kwargs,
+    }
+    if args.once:
+        results = scan_once(inbox, **kwargs)
+        print(json.dumps([item.to_dict() for item in results], indent=2))
+        return 0
+
+    watch_loop(
+        inbox,
+        interval_s=args.interval,
+        on_result=lambda item: print(json.dumps(item.to_dict()), flush=True),
+        **kwargs,
+    )
+    return 0
+
+
+def cmd_mcp(args: argparse.Namespace) -> int:
+    from chronicle.mcp import serve_stdio
+
+    return serve_stdio(args.target, backend=args.backend)
 
 
 def cmd_serve(args: argparse.Namespace) -> int:
@@ -514,6 +561,8 @@ def build_parser() -> argparse.ArgumentParser:
         help="output format (default: json)",
     )
     export.add_argument("--out", help="destination file (json) or directory (markdown/obsidian)")
+    export.add_argument("--transcript", help="optional transcript .json/.srt/.vtt sidecar path")
+    export.add_argument("--date", help="override YYYY-MM-DD date for Obsidian daily note linking")
     export.add_argument(
         "--backend",
         default="auto",
@@ -521,6 +570,53 @@ def build_parser() -> argparse.ArgumentParser:
         help="force a specific backend parser (default: auto)",
     )
     export.set_defaults(func=cmd_export)
+
+    watch = subparsers.add_parser(
+        "watch",
+        help="watch an inbox folder of smart-glasses/POV clips and compile vaults + Obsidian notes",
+    )
+    watch.add_argument("inbox", help="directory of incoming video clips")
+    watch.add_argument("--vault-dir", help="directory for compiled DB/SPORE vaults (default: <inbox>/_vaults)")
+    watch.add_argument("--obsidian-dir", help="directory to write Obsidian Markdown vaults")
+    watch.add_argument(
+        "--backend",
+        default="auto",
+        choices=("auto", "chronicle", "spore"),
+        help="ingestion backend (default: auto -> chronicle)",
+    )
+    watch.add_argument(
+        "--whisper",
+        default="auto",
+        choices=("auto", "faster-whisper", "whisper", "cli", "none"),
+        help="transcript extraction backend (default: auto)",
+    )
+    watch.add_argument("--max-frames", type=int, default=None)
+    watch.add_argument("--interval", type=float, default=2.0, help="polling interval in seconds")
+    watch.add_argument("--once", action="store_true", help="scan once, emit JSON summary, and exit")
+    watch.add_argument(
+        "--delete-source",
+        action="store_true",
+        help="delete source clip after successful compile and export",
+    )
+    _add_backend_flags(watch)
+    watch.set_defaults(func=cmd_watch)
+
+    mcp = subparsers.add_parser(
+        "mcp",
+        help="run the stdio Model Context Protocol (MCP) server over Chronicle memories",
+    )
+    mcp.add_argument(
+        "target",
+        nargs="?",
+        help="default SQLite DB or SPORE store.json (defaults to bundled demo memory)",
+    )
+    mcp.add_argument(
+        "--backend",
+        default="auto",
+        choices=("auto", "chronicle", "vfm", "spore"),
+        help="default backend (default: auto)",
+    )
+    mcp.set_defaults(func=cmd_mcp)
 
     sources = subparsers.add_parser("sources", help="list bundled/demo video sources")
     sources.set_defaults(func=cmd_sources)

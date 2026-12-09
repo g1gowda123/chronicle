@@ -56,6 +56,8 @@ jobs:
           chronicle doctor --json > doctor.json
           chronicle backends --json > backends.json
           chronicle export --format obsidian --out /tmp/smoke_vault > export.json
+          printf '{"jsonrpc":"2.0","id":1,"method":"initialize"}\n' | chronicle mcp > mcp.json
+          chronicle watch --help >/dev/null
           chronicle ask "where is my cup?" --llm template > answer.json
           chronicle ask "where are my keys?" --llm template > keys.json
           chronicle ask "where is my toaster?" --llm template > unknown.json

@@ -148,10 +148,12 @@ Natural-language queries use a two-stage GraphRAG pipeline: retrieve the entity'
 │   ├── attributes.py                       # public appearance-attribute helpers
 │   ├── backends.py                         # MemoryBackend protocol, registry & SPORE seam
 │   ├── export.py                           # JSON / Markdown / Obsidian vault exporter
+│   ├── watch.py                            # Smart-glasses / POV folder watcher
+│   ├── mcp.py                              # Stdio Model Context Protocol (MCP) server
 │   ├── integration.py                      # A -> B -> C runtime facade
 │   ├── benchmark.py                        # reproducible source benchmark + JSON report
 │   ├── sources.py                          # demo/real source registry
-│   ├── cli.py                              # `chronicle run|ask|export|backends|serve`
+│   ├── cli.py                              # `chronicle run|ask|export|watch|mcp|backends|serve`
 │   ├── graph/
 │   │   ├── adapter.py                      # FrameResult -> FrameContext bridge
 │   │   ├── background.py                   # zones + furniture anchors
@@ -305,7 +307,7 @@ Ollama model when it is reachable, then fall back to the deterministic
 GraphRAG answer. Select another model with `CHRONICLE_LLM_MODEL` or
 `--llm-model`, or pass `--llm template` to skip Ollama.
 
-### Modular Backends, Unix Pipes & Obsidian Export
+### Modular Backends, Smart-Glasses Watch, Obsidian Export & MCP
 
 Chronicle exposes small, composable CLI subcommands built around `chronicle.backends.MemoryBackend`:
 
@@ -313,6 +315,8 @@ Chronicle exposes small, composable CLI subcommands built around `chronicle.back
 chronicle backends --json                                 # list chronicle, vfm, spore, plugins
 printf "where is my cup?\nwhere are my keys?\n" | chronicle ask - --llm template
 chronicle export data/demo/chronicle.db --format obsidian --out runs/vault_md
+chronicle watch ~/GlassesInbox --obsidian-dir ~/Obsidian/Chronicle --once
+chronicle mcp data/demo/chronicle.db                      # stdio JSON-RPC 2.0 MCP server
 chronicle ask "where is my cup?" --db runs/spore/store.json --backend spore
 ```
 
