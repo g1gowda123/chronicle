@@ -27,8 +27,6 @@ import sys
 import time
 from pathlib import Path
 
-import torch
-
 ROOT = Path(__file__).resolve().parents[1]
 for path in (str(ROOT), str(ROOT / "scripts")):
     if str(path) not in sys.path:
@@ -209,6 +207,8 @@ def main() -> None:
     parser.add_argument("--floor", type=float, default=0.05)
     parser.add_argument("--out", default="")
     args = parser.parse_args()
+    import torch
+
     torch.set_grad_enabled(False)
 
     store = CapsuleStore.load(args.store)

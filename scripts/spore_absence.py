@@ -40,7 +40,6 @@ import time
 from pathlib import Path
 
 import numpy as np
-import torch
 
 ROOT = Path(__file__).resolve().parents[1]
 for path in (str(ROOT), str(ROOT / "scripts")):
@@ -516,6 +515,8 @@ def main() -> None:
     args.modes = [mode.strip() for mode in args.modes.split(",") if mode.strip()]
     if not args.clip and not args.store:
         parser.error("pass --clip or --store")
+    import torch
+
     torch.set_grad_enabled(False)
     if torch.cuda.is_available():
         torch.cuda.reset_peak_memory_stats()
