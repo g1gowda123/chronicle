@@ -23,13 +23,12 @@ import argparse
 import ast
 import json
 import re
+import urllib.request
 from collections import defaultdict
 from collections.abc import Sequence
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
-
-import requests
 
 JUDGE_PROMPT = """You are an intelligent chatbot designed for evaluating the correctness of AI assistant predictions for question-answer pairs.
 Your task is to compare the predicted answer with the ground-truth answer and determine if the predicted answer is correct or not.
@@ -107,18 +106,23 @@ def ollama_judge(
     error = ""
     for _ in range(retries + 1):
         try:
-            response = requests.post(
-                f"{host.rstrip('/')}/api/generate",
-                json={
+            body = json.dumps(
+                {
                     "model": model,
                     "prompt": prompt,
                     "stream": False,
                     "options": {"temperature": 0.0},
-                },
-                timeout=timeout,
+                }
+            ).encode("utf-8")
+            req = urllib.request.Request(
+                f"{host.rstrip('/')}/api/generate",
+                data=body,
+                headers={"Content-Type": "application/json"},
+                method="POST",
             )
-            response.raise_for_status()
-            parsed = _parse_judge_output(str(response.json().get("response", "")))
+            with urllib.request.urlopen(req, timeout=timeout) as resp:
+                raw_payload = json.loads(resp.read().decode("utf-8"))
+            parsed = _parse_judge_output(str(raw_payload.get("response", "")))
             if parsed is not None:
                 score = int(parsed.get("score", 0))
                 return {
