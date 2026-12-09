@@ -3,12 +3,28 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from baseline_dense import CaptionEntry, FlatTextMemory, run_baseline
-from eval_pipeline import run_evaluation, score_answer
-from generate_paper_assets import build_assets
+from scripts.baseline_dense import CaptionEntry, FlatTextMemory, run_baseline
+from scripts.eval_pipeline import run_evaluation, score_answer
 
 ROOT = Path(__file__).resolve().parents[1]
-VIDEO = ROOT / "data/real/cook/aria_cook_45s.mp4"
+
+
+def _test_video(tmp_path: Path) -> Path:
+    candidate = ROOT / "data/real/cook/aria_cook_45s.mp4"
+    if candidate.is_file() and candidate.stat().st_size > 1024:
+        return candidate
+    import cv2
+    import numpy as np
+
+    video = tmp_path / "synthetic.mp4"
+    writer = cv2.VideoWriter(
+        str(video), cv2.VideoWriter_fourcc(*"mp4v"), 4.0, (160, 120)
+    )
+    frame = np.zeros((120, 160, 3), dtype=np.uint8)
+    for _ in range(6):
+        writer.write(frame)
+    writer.release()
+    return video
 
 
 def test_score_answer_variants() -> None:
@@ -64,7 +80,7 @@ def test_evaluation_writes_reports(tmp_path: Path) -> None:
         encoding="utf-8",
     )
     payload = run_evaluation(
-        VIDEO,
+        _test_video(tmp_path),
         qa,
         out_dir=tmp_path,
         overrides={
@@ -94,7 +110,7 @@ def test_dense_baseline_writes_results(tmp_path: Path) -> None:
         encoding="utf-8",
     )
     payload = run_baseline(
-        VIDEO,
+        _test_video(tmp_path),
         qa,
         out_dir=tmp_path,
         captioner_backend="stub",
@@ -105,45 +121,3 @@ def test_dense_baseline_writes_results(tmp_path: Path) -> None:
     assert payload["metrics"]["vlm_calls"] == 2
     assert (tmp_path / "baseline_results.json").is_file()
     assert (tmp_path / "baseline_summary.md").is_file()
-
-
-def test_paper_assets(tmp_path: Path) -> None:
-    chronicle = tmp_path / "results.json"
-    baseline = tmp_path / "baseline_results.json"
-    chronicle.write_text(
-        json.dumps(
-            {
-                "method": "chronicle",
-                "recall_at_1": 0.8,
-                "metrics": {
-                    "vlm_calls": 12,
-                    "avg_latency_steady_ms": 14.2,
-                    "peak_vram_mb": 1200.0,
-                },
-            }
-        ),
-        encoding="utf-8",
-    )
-    baseline.write_text(
-        json.dumps(
-            {
-                "method": "dense-1fps",
-                "recall_at_1": 0.2,
-                "metrics": {
-                    "vlm_calls": 45,
-                    "avg_latency_steady_ms": 210.0,
-                    "peak_vram_mb": 1500.0,
-                },
-            }
-        ),
-        encoding="utf-8",
-    )
-    out = tmp_path / "table.tex"
-    payload = build_assets(chronicle, baseline, out_path=out)
-    text = out.read_text(encoding="utf-8")
-    assert "Chronicle (event-gated)" in text
-    assert "Dense 1 FPS (Florence-2)" in text
-    assert "80.0\\%" in text
-    assert "45" in text
-    assert payload["rows"][0]["vlm_calls"] == 12
-    assert out.with_suffix(".md").is_file()

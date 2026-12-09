@@ -30,7 +30,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from eval_pipeline import run_evaluation  # noqa: E402
+from scripts.eval_pipeline import run_evaluation  # noqa: E402
 
 
 def _clip_qa_payload(clip: dict[str, Any]) -> dict[str, Any]:
@@ -65,7 +65,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         default=Path("data/benchmarks/egotempo/clips.json"),
     )
     parser.add_argument("--out", type=Path, default=Path("runs/egotempo"))
-    parser.add_argument("--config", type=Path, default=Path("config.yaml"))
+    parser.add_argument("--config", type=Path, default=ROOT / "configs" / "default.yaml")
     parser.add_argument("--limit-clips", type=int, default=None)
     parser.add_argument("--clip-id", action="append", default=None)
     parser.add_argument(

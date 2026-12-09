@@ -29,13 +29,18 @@ import argparse
 import json
 import logging
 import re
+import sys
 import time
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from eval_pipeline import (
+REPO_ROOT = Path(__file__).resolve().parents[1]
+if str(REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT))
+
+from scripts.eval_pipeline import (  # noqa: E402
     ChronicleEngine,
     MetricsTracker,
     ProgressBar,
@@ -47,8 +52,7 @@ from eval_pipeline import (
 )
 
 LOGGER = logging.getLogger("chronicle.baseline")
-REPO_ROOT = Path(__file__).resolve().parent
-DEFAULT_CONFIG = REPO_ROOT / "config.yaml"
+DEFAULT_CONFIG = REPO_ROOT / "configs" / "default.yaml"
 
 
 # ---------------------------------------------------------------------------

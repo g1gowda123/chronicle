@@ -47,30 +47,22 @@ if [[ "$LLM_BACKEND" == "ollama" || "$LLM_BACKEND" == "auto" ]]; then
 fi
 
 echo "==> Chronicle evaluation (captioner=$CAPTIONER, llm=$LLM_BACKEND)"
-python eval_pipeline.py \
+python scripts/eval_pipeline.py \
   --video "$VIDEO" \
   --qa "$QA" \
-  --config config.yaml \
+  --config configs/default.yaml \
   --captioner "$CAPTIONER" \
   "${LLM_ARGS[@]}" \
   --out "$OUT/$CHRON_NAME" \
   --evaluate
 
 echo "==> Dense 1 FPS baseline (captioner=$CAPTIONER)"
-python baseline_dense.py \
+python scripts/baseline_dense.py \
   --video "$VIDEO" \
   --qa "$QA" \
-  --config config.yaml \
+  --config configs/default.yaml \
   --captioner "$CAPTIONER" \
   "${LLM_ARGS[@]}" \
   --out "$OUT/$BASE_NAME"
-
-echo "==> paper assets"
-python generate_paper_assets.py \
-  --chronicle "$OUT/$CHRON_NAME/results.json" \
-  --baseline "$OUT/$BASE_NAME/baseline_results.json" \
-  --chronicle-label "Chronicle (${CAPTIONER}, ${LLM_BACKEND})" \
-  --baseline-label "Dense 1 FPS (${CAPTIONER}, ${LLM_BACKEND})" \
-  --out "paper/table_comparison${SUFFIX}.tex"
 
 echo "done: $OUT/$CHRON_NAME/results.json and $OUT/$BASE_NAME/baseline_results.json"

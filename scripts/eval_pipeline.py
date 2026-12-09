@@ -41,8 +41,8 @@ from typing import Any
 
 LOGGER = logging.getLogger("chronicle.eval")
 
-REPO_ROOT = Path(__file__).resolve().parent
-_DEFAULT_CONFIG = REPO_ROOT / "config.yaml"
+REPO_ROOT = Path(__file__).resolve().parents[1]
+_DEFAULT_CONFIG = REPO_ROOT / "configs" / "default.yaml"
 
 
 # ---------------------------------------------------------------------------

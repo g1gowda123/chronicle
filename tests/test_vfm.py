@@ -194,10 +194,6 @@ def test_compile_memory_produces_queryable_video_free_artifacts(tmp_path: Path) 
 
 
 def test_time_hints_support_minutes() -> None:
-    from dashboard.query import QueryEngine
-
-    assert QueryEngine._time_hint("what happened at 2min") == 120.0
-    assert QueryEngine._time_hint("what happened at 1 hour") == 3600.0
     assert query._time_hint("what happened at 2min") == 120.0
 
 

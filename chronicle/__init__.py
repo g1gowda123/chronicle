@@ -21,6 +21,12 @@ __version__ = "0.1.0"
 
 #: name -> (module, attribute)
 _LAZY_EXPORTS: dict[str, tuple[str, str]] = {
+    "BackendAnswer": ("chronicle.backends", "BackendAnswer"),
+    "EvidenceRef": ("chronicle.backends", "EvidenceRef"),
+    "MemoryBackend": ("chronicle.backends", "MemoryBackend"),
+    "list_backends": ("chronicle.backends", "list_backends"),
+    "open_backend": ("chronicle.backends", "open_backend"),
+    "register_backend": ("chronicle.backends", "register_backend"),
     "DEFAULT_THRESHOLDS": ("chronicle.config", "DEFAULT_THRESHOLDS"),
     "Thresholds": ("chronicle.config", "Thresholds"),
     "bbox_to_polygon": ("chronicle.geometry", "bbox_to_polygon"),
@@ -53,7 +59,10 @@ _LAZY_EXPORTS: dict[str, tuple[str, str]] = {
 }
 
 __all__ = [
+    "BackendAnswer",
     "DEFAULT_THRESHOLDS",
+    "EvidenceRef",
+    "MemoryBackend",
     "CameraMotion",
     "CameraState",
     "ChronicleMemory",
@@ -81,6 +90,9 @@ __all__ = [
     "cosine_similarity",
     "frame_context_from_result",
     "ios",
+    "list_backends",
+    "open_backend",
+    "register_backend",
     "support_contact",
     "to_polygon",
 ]

@@ -2,13 +2,12 @@
 
 An egocentric, episodic memory engine that parses pre-recorded first-person video into a structured, queryable 4D spatio-temporal knowledge graph.
 
-> **Status:** Role A (perception & kinematics), Role B (state machine & dual-graph
-> memory), Role C (semantic verification) and the integrated Role D dashboard are
-> implemented and tested. `ChronicleRuntime` wires A → B → C → UI; see
-> [`docs/INTEGRATION.md`](docs/INTEGRATION.md) and the live role assignments in
-> [`docs/TEAM_STATUS.md`](docs/TEAM_STATUS.md). Integration contracts live in
-> [`docs/PERCEPTION.md`](docs/PERCEPTION.md),
-> [`docs/ROLE_B.md`](docs/ROLE_B.md) and [`docs/ROLE_C.md`](docs/ROLE_C.md).
+> **Status:** Chronicle provides a modular episodic-memory runtime, SQLite vault
+> compiler (`chronicle.vfm`), single-purpose JSON/Markdown/Obsidian exporter
+> (`chronicle.export`), and a pluggable backend protocol (`chronicle.backends`)
+> ready for SPORE integration (`--backend spore`). Integration contracts live in
+> [`docs/INTEGRATION.md`](docs/INTEGRATION.md), [`docs/PERCEPTION.md`](docs/PERCEPTION.md),
+> [`docs/ROLE_B.md`](docs/ROLE_B.md), and [`docs/ROLE_C.md`](docs/ROLE_C.md).
 
 ## Why Chronicle
 
@@ -147,10 +146,12 @@ Natural-language queries use a two-stage GraphRAG pipeline: retrieve the entity'
 │   ├── telemetry.py                        # Role B event bus
 │   ├── text.py                              # normalization, plurals, label aliases
 │   ├── attributes.py                       # public appearance-attribute helpers
+│   ├── backends.py                         # MemoryBackend protocol, registry & SPORE seam
+│   ├── export.py                           # JSON / Markdown / Obsidian vault exporter
 │   ├── integration.py                      # A -> B -> C runtime facade
 │   ├── benchmark.py                        # reproducible source benchmark + JSON report
 │   ├── sources.py                          # demo/real source registry
-│   ├── cli.py                              # `chronicle sources|run|ask|serve`
+│   ├── cli.py                              # `chronicle run|ask|export|backends|serve`
 │   ├── graph/
 │   │   ├── adapter.py                      # FrameResult -> FrameContext bridge
 │   │   ├── background.py                   # zones + furniture anchors
@@ -192,14 +193,19 @@ Natural-language queries use a two-stage GraphRAG pipeline: retrieve the entity'
 │   ├── ROLE_C.md                           # Role C contract
 │   ├── INTEGRATION.md                      # runtime/UI contract
 │   ├── CALIBRATION.md                      # real-label action thresholds + report
-│   ├── DEMO_PREFLIGHT.md                   # pre-stage readiness checklist
-│   ├── NOTICE_BOARD.md                     # claimable, prioritised team tasks
-│   └── TEAM_STATUS.md                      # current work + role assignments
+│   ├── BENCHMARKS.md                       # GraphRAG benchmarks
+│   ├── RESEARCH_RESULTS.md                 # research results and ablations
+│   └── LOCAL_SETUP.md                      # CUDA evaluation setup
+├── configs/
+│   ├── default.yaml                        # default evaluation configuration
+│   ├── longvideo.yaml                      # long-video evaluation profile
+│   └── longvideo_1280.yaml                 # 1280px long-video profile
 ├── scripts/
+│   ├── eval_pipeline.py                    # headless temporal evaluation harness
+│   ├── baseline_dense.py                   # dense 1 FPS caption baseline
 │   ├── fetch_assets.py                     # download model weights
 │   ├── make_demo.py                        # render the offline demo clip
 │   ├── build_evidence_fixtures.py          # stored answer-frame index + images
-│   ├── demo_preflight.py                   # PASS/WARN/FAIL demo readiness check
 │   └── demo_role_b.py                      # synthetic lifecycle + retrieval demo
 ├── tests/                                  # model-free unit/integration suite
 ├── requirements-semantic.txt               # Role C demo/test dependencies
@@ -297,27 +303,27 @@ ollama pull qwen2.5:7b-instruct
 Both `chronicle ask` and the dashboard query console answer through the local
 Ollama model when it is reachable, then fall back to the deterministic
 GraphRAG answer. Select another model with `CHRONICLE_LLM_MODEL` or
-`--llm-model`; `./chronicle.sh start --no-llm` runs the dashboard without
-Ollama.
+`--llm-model`, or pass `--llm template` to skip Ollama.
 
-Role C consumes Role A's `InteractionClip` directly, including its
-`contact_index` and BGR `ClipFrame` images. See
-[docs/ROLE_C.md](docs/ROLE_C.md) for the Role A/B/D integration contract,
-telemetry payloads, action JSON schema, and configuration.
+### Modular Backends, Unix Pipes & Obsidian Export
 
-### Dashboard (Role D)
+Chronicle exposes small, composable CLI subcommands built around `chronicle.backends.MemoryBackend`:
+
+```bash
+chronicle backends --json                                 # list chronicle, vfm, spore, plugins
+printf "where is my cup?\nwhere are my keys?\n" | chronicle ask - --llm template
+chronicle export data/demo/chronicle.db --format obsidian --out runs/vault_md
+chronicle ask "where is my cup?" --db runs/spore/store.json --backend spore
+```
+
+### Dashboard
 
 ```bash
 uv sync --extra ui
-./chronicle.sh preflight          # PASS/WARN/FAIL demo readiness check
 chronicle sources                 # list bundled/demo clips
 chronicle serve --source synthetic --auto-run
 # open http://127.0.0.1:8080
 ```
-
-`./chronicle.sh preflight --warm-llm` also loads Qwen before the demo. See
-[`docs/DEMO_PREFLIGHT.md`](docs/DEMO_PREFLIGHT.md) for what each check means
-and the stage-day checklist.
 
 The dashboard streams the live dual graph, state timeline, entity/action
 tables, pipeline log and grounded GraphRAG chat from the same
@@ -340,135 +346,6 @@ curl -sf http://127.0.0.1:8080/export/actions.csv -o chronicle-actions.csv
 `snapshot.json` is the exact dashboard snapshot (graph, entities, actions,
 transitions, furniture, verification telemetry, stats and backends). Both CSVs
 use stable headers so they can be diffed between runs.
-
-The default mission control is the zine dashboard — warm paper cards, the
-head-cam feed with evidence overlays, a grounded chat with citation chips, the
-memory graph, entity dossiers, state-change timelines and pipeline vitals.
-Launch it with ``./chronicle.sh start`` or ``python run_dashboard.py``.
-
-**This worktree's control script.** `chronicle.sh` works without a local
-`.venv` by using the sibling main checkout's interpreter and importing this
-tree (`PYTHONPATH`). Because main already owns `:8080`, the experiment worktree
-defaults to **:8082** (`CHRONICLE_PORT=...` overrides it):
-
-```bash
-./chronicle.sh start            # zine UI in background on :8082
-./chronicle.sh status           # PID, URL, recent log lines
-./chronicle.sh logs             # tail the log
-./chronicle.sh restart
-./chronicle.sh stop             # stops only this worktree's PID
-./chronicle.sh pipeline         # foreground live-pipeline/VFM UI
-./chronicle.sh test             # pytest + ruff + GraphRAG evaluation
-```
- It
-drives the event contract from ``dashboard/``; ``--source live`` waits for
-``POST /api/ingest`` instead of replaying the bundled demo. The live-pipeline
-demo (real perception, clip switching, exports) stays available via
-``./chronicle.sh pipeline`` (a.k.a. ``chronicle serve``).
-
-The header's **export** button downloads `chronicle-memory.zip` (live + full
-graph projections, entity/action/transition tables as JSON and CSV, the current
-replay timeline and every cached clip timeline). **import** accepts the same ZIP
-and restores those timelines into the clip menu.
-
-The zine dashboard can replay any recorded clip timeline (`.events.jsonl`)
-instead of the bundled demo:
-
-```bash
-# the HoloLens tabletop timeline ships with the repo
-python run_dashboard.py --replay data/real/holoassist_switch_34s.events.jsonl
-# record one for another source, then replay it
-python -m chronicle.event_export --source cook --out data/real/cook.events.jsonl
-python run_dashboard.py --replay data/real/cook.events.jsonl
-```
-
-The session header in the event file supplies the video, title and duration, so
-the feed, overlays, timeline and chat all follow that clip.
-
-**Screenshot + fullscreen.** The stage toolbar has a frame button (`⤓`) and a
-fullscreen button (`⛶`); keyboard shortcuts are `S` and `F`. Every grounded chat
-answer also gets a `⤓ frame @ 12.3s` chip that seeks to the answer's cited time,
-captures that exact frame (stamped with clip and timestamp), and opens it in a
-lightbox with **save PNG** and **fullscreen**. The lightbox itself can go
-fullscreen, so judges can blow up an evidence frame without leaving the page.
-When the VFM vault has a stored still **within 8 s of the question time**, one
-evidence thumbnail is attached to the reply; otherwise the reply stays text-only
-and the explicit `frame @ t` button remains the way to inspect a frame.
-
-**Export / import graphs.** The stage toolbar has `⤒ export` and `⤓ import`.
-Export downloads `chronicle_graphs.zip` with a manifest, the current full event
-timeline (`current/events.jsonl`), a readable `snapshot.json` built from that
-whole timeline (not just the playhead), entity/edge/zone CSVs, every replay
-timeline under `clips/`, each per-event graph/timeline under `event_clips/`, and
-the active VFM vault/report/pack/evidence when compiled. Import accepts that ZIP
-and reloads the timeline into the dashboard without re-ingesting video; the
-imported graph appears first in the clip
-switcher. Endpoints: `GET /api/export/graphs.zip?clip=<active-clip>`,
-`POST /api/import/graphs`.
-
-**Event clips + per-event graphs.** The toolbar's **✂ events** button cuts the
-active timeline into bounded event windows (3 s pre + 3 s post by default):
-state transitions, interactions, low-confidence/rejected actions and label
-conflicts become short `clip.mp4` files, a rebased `events.jsonl` replay and a
-`graph.json` snapshot with entity/zone/edge nodes at the trigger time. The first
-four cuts are then verified by **Qwen2.5-VL**
-(Ollama) or **Florence-2**: three frames (pre/contact/post) identify the event,
-the result is appended to the timeline as a `vlm-event` interaction, one
-`frames/snapshot.jpg` is kept, and a queryable per-event `vault.db` is compiled
-from the caption ledger. If no VLM is available the clip still gets frames,
-snapshot, rule-based action and vault. Strong graph states are never overwritten
-by a disagreeing VLM answer; the disagreement is flagged for review.
-Endpoints: `POST /api/event-clips`, `GET /api/event-clips`.
-See [`docs/EVENT_CLIPS.md`](docs/EVENT_CLIPS.md) for the salience table,
-reconciliation policy and artifact layout.
-
-**Memory card / VLM answers.** When the active clip has a graph DB, the zine
-chat uses the compiled VFM vault: dense VLM caption windows + event ledger +
-evidence, answered deterministically in **~0.05 ms** without touching the video.
-The first time a clip is opened the memory is compiled **automatically in the
-background** (VLM captions, one-time cost); the `MEMORY · VIDEO-FREE` card shows
-progress and then the report/downloads (`vault.db`, `memory.html`,
-`memory_pack.md`, `memory.zip`). The card's **Compile memory** button forces a
-rebuild; after the first build it reads **Rebuild memory**. If a vault was
-compiled while an upload was still being perceived (an empty "thin" vault), it
-is detected and rebuilt once the graph DB has entities. Disable auto-compile
-with `CHRONICLE_VFM_AUTO=0`, disable the whole panel with `CHRONICLE_VFM=0`.
-Clips with no graph DB (fresh uploads, long street walks) use the **caption-first**
-path: VLM captions become the ledger and entities, so they still answer
-"what happened around 10 s?" without running perception. Video-only entries that
-already have a caption vault are labelled **caption memory** in the picker and
-are used by the chat; entries without one stay **video only**. The zine manager
-now defaults to **20 s caption windows** (`CHRONICLE_VFM_WINDOW_S=20`) so a 10 s
-question gets a frame at 10 s, not a 0–30 s caption; set
-`CHRONICLE_VFM_WINDOW_S=30` for long videos where compile time matters more.
-
-With a compiled vault, answers show `provider: vfm-memory`; count questions get
-the track/visibility bounds and deduped physical estimate. "Where is X?"
-answers use the current playhead: if X is no longer visible it says so and
-reports the last seen timestamp instead of pretending X is still in frame.
-Clips that only have a replay timeline and no DB show a clear "no graph DB"
-note; the graph fallback still answers state/edge questions instead of claiming
-there were no events.
-
-**Computer lab / on-site recording.** For an on-site recording, drop it at
-``data/real/lab/lab_demo.mp4``, ingest it with the production stack
-(``chronicle run --source lab --detector yolo-world``), then pick
-**Computer lab · recorded demo** in the CLIP menu. The replay timeline is built
-from the clip's database automatically; it is generated once and reused on every
-replay (no re-processing when the video loops).
-
-The default detector vocabulary covers everyday egocentric objects plus a
-computer-lab set: bag, wallet, notebook, pen, book, glasses, monitor, laptop,
-mouse, keyboard, headphones, charger, cable, router, whiteboard, chair, shelf,
-cabinet, door, window, trash can. More tags do not make the answer model
-hallucinate — they only widen the detector's recall (with a few more false
-positives); answers still require a graph citation or fall back to "not in my
-memory".
-
-The **canonical demo surface is `./chronicle.sh start`** (zine mission control;
-this worktree defaults to `:8082`). The live-pipeline/VFM operator UI is
-`./chronicle.sh pipeline` (a.k.a. `chronicle serve`). See
-[`docs/INTEGRATION.md`](docs/INTEGRATION.md#two-dashboards-one-canonical-entry-point).
 
 Headless smoke test:
 
@@ -557,9 +434,10 @@ evaluation harnesses live on `experiment/egotempo-benchmark`.
 
 ## Video-free memory (VFM)
 
-Architecture note (LaTeX/PDF, 16 references): [`docs/VFM_ARCHITECTURE.pdf`](docs/VFM_ARCHITECTURE.pdf)
-— what is stored, compile/query flow, count bounds, UI integration and the papers behind it.
-Rebuild with `docs/build-vfm-architecture.sh`.
+The dashboard and `vfm` backend can compile a small, queryable SQLite vault
+from a Chronicle run or video: packed events, dense VLM captions, 480 px WebP
+evidence, a single-file HTML report (`memory.html`), and an LLM-ready pack.
+The source video is kept for playback; it is not required to answer questions.
 
 
 The dashboard can compile a small, queryable memory from the current run or an uploaded video:
@@ -584,8 +462,7 @@ questions. Citation chips seek the existing player. Counts are track/visibility 
 deduped physical estimate where the compiler can compute one), never a claim of verified physical
 counts.
 
-Files: `chronicle/vfm/`, tests `tests/test_vfm.py`, full details
-`experiments/video-free-memory/docs/MAIN_UI_INTEGRATION.md`.
+Files: `chronicle/vfm/`, `chronicle/backends.py`, `chronicle/export.py`, and tests `tests/test_vfm.py` and `tests/test_backends_and_export.py`.
 
 ## Role boundaries
 

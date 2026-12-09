@@ -160,14 +160,37 @@ def cmd_sources(args: argparse.Namespace) -> int:
 
 
 def cmd_run(args: argparse.Namespace) -> int:
-    runtime_cls = _runtime_class()
+    from chronicle.backends import open_backend, resolve_backend_name
 
+    backend_name = getattr(args, "backend", "auto")
     data_dir = Path(args.data_dir).expanduser().resolve()
     source, video = _resolve_source(
         data_dir,
         source_key=args.source,
         video=args.video,
     )
+    resolved_backend = resolve_backend_name(args.db, requested=backend_name)
+    if resolved_backend != "chronicle":
+        target = (
+            Path(args.db).expanduser()
+            if args.db
+            else source.db_path(data_dir).with_suffix(".json" if resolved_backend == "spore" else ".db")
+        )
+        try:
+            backend = open_backend(resolved_backend, target)
+        except Exception as exc:
+            raise SystemExit(str(exc)) from exc
+        try:
+            summary = backend.ingest(video, max_frames=args.max_frames)
+            print(json.dumps(summary, indent=2))
+            if args.ask:
+                for question in args.ask:
+                    print(json.dumps(backend.ask(question).to_dict(), indent=2))
+            return 0
+        finally:
+            backend.close()
+
+    runtime_cls = _runtime_class()
     db_path = Path(args.db).expanduser() if args.db else source.db_path(data_dir)
     sem_cfg = _semantic_config(args)
     _ensure_ollama(sem_cfg)
@@ -198,17 +221,27 @@ def cmd_run(args: argparse.Namespace) -> int:
         runtime.close()
 
 
+def _read_questions(raw_question: str) -> list[str]:
+    if raw_question == "-":
+        questions = [line.strip() for line in sys.stdin if line.strip()]
+        if not questions:
+            raise SystemExit("no questions provided on stdin")
+        return questions
+    if not raw_question.strip():
+        raise SystemExit("question must not be empty")
+    return [raw_question]
+
+
 def cmd_ask(args: argparse.Namespace) -> int:
+    from chronicle.backends import open_backend, resolve_backend_name
     from chronicle.demo_data import demo_db_path
 
-    if not args.question.strip():
-        raise SystemExit("question must not be empty")
-
-    runtime_cls = _runtime_class()
+    questions = _read_questions(args.question)
+    is_stream = args.question == "-"
 
     if args.db:
         db_path = Path(args.db).expanduser()
-        if not db_path.is_file():
+        if not db_path.exists():
             raise SystemExit(
                 f"memory database not found: {db_path}\n"
                 "Run `chronicle demo` first or pass --db to an existing memory."
@@ -217,6 +250,21 @@ def cmd_ask(args: argparse.Namespace) -> int:
         db_path = demo_db_path()
         print(f"using bundled demo memory: {db_path}", file=sys.stderr)
 
+    resolved_backend = resolve_backend_name(db_path, requested=getattr(args, "backend", "auto"))
+    if resolved_backend != "chronicle":
+        try:
+            backend = open_backend(resolved_backend, db_path)
+        except Exception as exc:
+            raise SystemExit(str(exc)) from exc
+        try:
+            for q in questions:
+                payload = backend.ask(q).to_dict()
+                print(json.dumps(payload) if is_stream else json.dumps(payload, indent=2))
+            return 0
+        finally:
+            backend.close()
+
+    runtime_cls = _runtime_class()
     sem_cfg = _semantic_config(args, default_llm="template")
     _ensure_ollama(sem_cfg)
 
@@ -228,13 +276,14 @@ def cmd_ask(args: argparse.Namespace) -> int:
             read_only=True,
         )
         try:
-            answer = runtime.ask(args.question).to_dict()
+            for q in questions:
+                answer = runtime.ask(q).to_dict()
+                print(json.dumps(answer) if is_stream else json.dumps(answer, indent=2))
         finally:
             runtime.close()
     except sqlite3.DatabaseError as exc:
         raise SystemExit(f"cannot read memory database {db_path}: {exc}") from exc
 
-    print(json.dumps(answer, indent=2))
     return 0
 
 
@@ -275,6 +324,54 @@ def cmd_doctor(args: argparse.Namespace) -> int:
     from chronicle.doctor import main as doctor_main
 
     return doctor_main(["--json"] if args.json else [])
+
+
+def cmd_backends(args: argparse.Namespace) -> int:
+    from chronicle.backends import backend_available, list_backends
+
+    rows = [
+        {"name": name, "available": backend_available(name)}
+        for name in list_backends()
+    ]
+    if args.json:
+        print(json.dumps(rows, indent=2))
+    else:
+        for row in rows:
+            mark = "ok" if row["available"] else "unavailable"
+            print(f"{row['name']}: {mark}")
+    return 0
+
+
+def cmd_export(args: argparse.Namespace) -> int:
+    from chronicle.demo_data import demo_db_path
+    from chronicle.export import load_export_payload, write_markdown_vault
+
+    target = Path(args.target).expanduser() if args.target else demo_db_path()
+    try:
+        payload = load_export_payload(target, backend=args.backend)
+    except (FileNotFoundError, sqlite3.DatabaseError, ValueError) as exc:
+        raise SystemExit(str(exc)) from exc
+
+    if args.format == "json":
+        text = json.dumps(payload, indent=2)
+        if args.out:
+            out_path = Path(args.out).expanduser()
+            out_path.parent.mkdir(parents=True, exist_ok=True)
+            out_path.write_text(text + "\n", encoding="utf-8")
+            print(json.dumps({"format": "json", "out": str(out_path)}, indent=2))
+        else:
+            print(text)
+        return 0
+
+    out_dir = Path(args.out).expanduser() if args.out else Path(f"{target.stem}_vault")
+    summary = write_markdown_vault(
+        payload,
+        out_dir,
+        wikilinks=(args.format == "obsidian"),
+    )
+    summary["format"] = args.format
+    print(json.dumps(summary, indent=2))
+    return 0
 
 
 def cmd_serve(args: argparse.Namespace) -> int:
@@ -396,6 +493,35 @@ def build_parser() -> argparse.ArgumentParser:
     doctor.add_argument("--json", action="store_true", help="emit a machine-readable report")
     doctor.set_defaults(func=cmd_doctor)
 
+    backends = subparsers.add_parser(
+        "backends", help="list registered memory backends (chronicle, vfm, spore, plugins)"
+    )
+    backends.add_argument("--json", action="store_true", help="emit JSON instead of text")
+    backends.set_defaults(func=cmd_backends)
+
+    export = subparsers.add_parser(
+        "export", help="export a memory database or SPORE store to JSON or Markdown/Obsidian"
+    )
+    export.add_argument(
+        "target",
+        nargs="?",
+        help="memory SQLite DB or SPORE store.json (defaults to bundled demo memory)",
+    )
+    export.add_argument(
+        "--format",
+        default="json",
+        choices=("json", "markdown", "obsidian"),
+        help="output format (default: json)",
+    )
+    export.add_argument("--out", help="destination file (json) or directory (markdown/obsidian)")
+    export.add_argument(
+        "--backend",
+        default="auto",
+        choices=("auto", "chronicle", "vfm", "spore"),
+        help="force a specific backend parser (default: auto)",
+    )
+    export.set_defaults(func=cmd_export)
+
     sources = subparsers.add_parser("sources", help="list bundled/demo video sources")
     sources.set_defaults(func=cmd_sources)
 
@@ -411,6 +537,12 @@ def build_parser() -> argparse.ArgumentParser:
     run.add_argument("--reset", action="store_true", help="recreate the database before ingesting")
     run.add_argument("--ask", action="append", help="question to answer after ingestion")
     run.add_argument(
+        "--backend",
+        default="auto",
+        choices=("auto", "chronicle", "vfm", "spore"),
+        help="memory backend (default: auto -> chronicle)",
+    )
+    run.add_argument(
         "--snapshot-out",
         help="write the post-ingestion ChronicleRuntime snapshot JSON to this path",
     )
@@ -418,10 +550,16 @@ def build_parser() -> argparse.ArgumentParser:
     run.set_defaults(func=cmd_run)
 
     ask = subparsers.add_parser("ask", help="ask a persisted memory a question")
-    ask.add_argument("question")
+    ask.add_argument("question", help="question text, or '-' to read one question per line from stdin (JSONL)")
     ask.add_argument(
         "--db",
-        help="SQLite memory path (default: the bundled demo memory)",
+        help="SQLite memory path or SPORE store.json (default: bundled demo memory)",
+    )
+    ask.add_argument(
+        "--backend",
+        default="auto",
+        choices=("auto", "chronicle", "vfm", "spore"),
+        help="memory backend (default: auto)",
     )
     _add_backend_flags(ask)
     ask.set_defaults(func=cmd_ask)

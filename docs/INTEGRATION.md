@@ -36,31 +36,16 @@ The CLI wraps the same object:
 
 ```bash
 chronicle sources
+chronicle backends
 chronicle run data/demo/chronicle_demo.mp4 --max-frames 120
 chronicle ask "where are my keys?" --db data/demo/chronicle.db
+chronicle export data/demo/chronicle.db --format obsidian --out runs/vault_md
 chronicle serve --source synthetic
-./chronicle.sh preflight        # demo readiness: PASS/WARN/FAIL table
 ```
 
-`docs/DEMO_PREFLIGHT.md` explains each preflight check and the stage-day
-checklist; `--json` gives the same result to CI.
+## Dashboard
 
-## Two dashboards, one canonical entry point
-
-The repository ships two deliberately separate surfaces. They share the event
-contract but not a process, port, or purpose:
-
-| Entry point | Default port | Purpose | Use for the demo? |
-| --- | ---: | --- | --- |
-| `./chronicle.sh start [source]` / `chronicle serve` | 8080 | **Operator dashboard.** Live A→B→C ingestion, source dropdown, graph/timeline/tables, GraphRAG chat, export/import. | **Yes — canonical.** |
-| `./chronicle.sh mission` / `python run_dashboard.py` | 8081 | **Zine mission control.** Standalone Role D demo/replay surface (`dashboard/`) with demo replay, JSONL replay, SQLite producer or live `POST /api/ingest`. | Optional second screen; never required for the operator walkthrough. |
-
-`chronicle serve` is the single entry point for the spec’s ten-minute script. It
-is the only dashboard backed directly by `ChronicleRuntime` and the only one
-whose `./chronicle.sh preflight` checks cover. `run_dashboard.py` is a
-standalone mission-control view for the bundled demo and for producers that
-speak the event contract; use it when you specifically want the zine layout or
-live-ingest endpoint, not as a replacement for the operator dashboard.
+`chronicle serve` (default port `8080`) launches the NiceGUI operator dashboard backed directly by `ChronicleRuntime` and `chronicle.vfm`.
 
 ## Responsibilities
 
@@ -172,8 +157,7 @@ stay two anchors. See `chronicle/graph/furniture.py` and
 `tests/test_furniture.py`.
 
 Known gap: **legacy** duplicate nodes created before this routing (or by a
-detector that changed labels) are not merged yet. Role B owns the graph-level
-consolidation sweep; see `docs/TEAM_STATUS.md`.
+detector that changed labels) are consolidated via `GraphConsolidator`.
 
 ## Answer evidence frames
 
@@ -195,7 +179,7 @@ now resolves it in this order:
 
 Stored images are returned as self-contained `data:image/...;base64,...` URLs,
 so the CLI and UI need no extra media route. The bundled fixtures cover all five
-sources (`5/5` in `./chronicle.sh preflight`) and are regenerated with:
+sources and are regenerated with:
 
 ```bash
 .venv/bin/python scripts/build_evidence_fixtures.py
@@ -237,8 +221,7 @@ chronicle serve --no-vfm
 chronicle serve --vfm-window-s 20 --vfm-frames-per-window 3 --vfm-max-snapshots 40
 ```
 
-Tests: `tests/test_vfm.py` and `tests/test_dashboard_smoke.py`. Full details and measurements:
-`experiments/video-free-memory/docs/MAIN_UI_INTEGRATION.md`.
+Tests: `tests/test_vfm.py`, `tests/test_backends_and_export.py`, and `tests/test_dashboard_smoke.py`.
 
 ## Tests
 

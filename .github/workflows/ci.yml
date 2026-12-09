@@ -56,13 +56,16 @@ jobs:
         run: |
           chronicle demo --json > demo.json
           chronicle doctor --json > doctor.json
+          chronicle backends --json > backends.json
+          chronicle export --format obsidian --out /tmp/smoke_vault > export.json
           chronicle ask "where is my cup?" --llm template > answer.json
           chronicle ask "where are my keys?" --llm template > keys.json
           chronicle ask "where is my toaster?" --llm template > unknown.json
           chronicle ask "what did I do?" --llm template > event.json
           chronicle ask "how many cups are there?" --llm template > count.json
           chronicle ask "how many objects are there?" --llm template > objects.json
-          python -c "import json, pathlib; demo=json.loads(pathlib.Path('demo.json').read_text()); answer=json.loads(pathlib.Path('answer.json').read_text()); keys=json.loads(pathlib.Path('keys.json').read_text()); unknown=json.loads(pathlib.Path('unknown.json').read_text()); event=json.loads(pathlib.Path('event.json').read_text()); count=json.loads(pathlib.Path('count.json').read_text()); objects=json.loads(pathlib.Path('objects.json').read_text()); assert demo['restored_answer']; assert answer['entity']=='cup'; assert 'kitchen counter' in answer['answer']; assert keys['entity']=='keys'; assert 'dining table' in keys['answer']; assert unknown['entity'] is None; assert unknown['answer'] == \"I don't have that in my memory.\"; assert event['method']=='graph-template-event'; assert 'picked up the cup' in event['answer']; assert count['method']=='graph-count'; assert count['answer']=='There is 1 cup in this memory.'; assert objects['answer']=='There are 4 objects in this memory.'; print('model-free smoke test passed')"
+          printf "where is my cup?\nwhere are my keys?\n" | chronicle ask - --llm template > pipe.jsonl
+          python -c "import json, pathlib; demo=json.loads(pathlib.Path('demo.json').read_text()); backends=json.loads(pathlib.Path('backends.json').read_text()); export=json.loads(pathlib.Path('export.json').read_text()); answer=json.loads(pathlib.Path('answer.json').read_text()); keys=json.loads(pathlib.Path('keys.json').read_text()); unknown=json.loads(pathlib.Path('unknown.json').read_text()); event=json.loads(pathlib.Path('event.json').read_text()); count=json.loads(pathlib.Path('count.json').read_text()); objects=json.loads(pathlib.Path('objects.json').read_text()); pipe=[json.loads(l) for l in pathlib.Path('pipe.jsonl').read_text().splitlines() if l.strip()]; assert demo['restored_answer']; assert {'chronicle', 'vfm', 'spore'} <= {b['name'] for b in backends}; assert pathlib.Path('/tmp/smoke_vault/index.md').is_file() and export['files'] >= 3; assert len(pipe) == 2 and 'kitchen counter' in pipe[0]['answer']; assert answer['entity']=='cup'; assert 'kitchen counter' in answer['answer']; assert keys['entity']=='keys'; assert 'dining table' in keys['answer']; assert unknown['entity'] is None; assert unknown['answer'] == \"I don't have that in my memory.\"; assert event['method']=='graph-template-event'; assert 'picked up the cup' in event['answer']; assert count['method']=='graph-count'; assert count['answer']=='There is 1 cup in this memory.'; assert objects['answer']=='There are 4 objects in this memory.'; print('model-free smoke test passed')"
 
   package:
     name: Build and install distributions

@@ -4,7 +4,7 @@ import json
 import sys
 from pathlib import Path
 
-from eval_pipeline import (
+from scripts.eval_pipeline import (
     ChronicleEngine,
     MetricsTracker,
     instrument_captioner,
@@ -13,6 +13,24 @@ from eval_pipeline import (
 )
 
 ROOT = Path(__file__).resolve().parents[1]
+
+
+def _test_video(tmp_path: Path) -> Path:
+    candidate = ROOT / "data/real/cook/aria_cook_45s.mp4"
+    if candidate.is_file() and candidate.stat().st_size > 1024:
+        return candidate
+    import cv2
+    import numpy as np
+
+    video = tmp_path / "synthetic.mp4"
+    writer = cv2.VideoWriter(
+        str(video), cv2.VideoWriter_fourcc(*"mp4v"), 4.0, (160, 120)
+    )
+    frame = np.zeros((120, 160, 3), dtype=np.uint8)
+    for _ in range(6):
+        writer.write(frame)
+    writer.release()
+    return video
 
 
 def test_parse_timestamp_shapes() -> None:
@@ -88,7 +106,7 @@ def test_offline_engine_smoke(tmp_path: Path) -> None:
     """The engine must ingest without NiceGUI or downloaded Florence weights."""
 
     engine = ChronicleEngine(
-        video_path=ROOT / "data/real/cook/aria_cook_45s.mp4",
+        video_path=_test_video(tmp_path),
         qa_json_path=ROOT / "data/qa/ego4d_example.json",
         root=ROOT,
         overrides={

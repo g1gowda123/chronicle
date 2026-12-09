@@ -149,6 +149,12 @@ def _demo_memory_report() -> dict[str, Any]:
     return report
 
 
+def _backends_report() -> dict[str, bool]:
+    from chronicle.backends import backend_available, list_backends
+
+    return {name: backend_available(name) for name in list_backends()}
+
+
 def collect_report() -> dict[str, Any]:
     core = _package_report(CORE_PACKAGES)
     optional = _package_report(OPTIONAL_PACKAGES)
@@ -161,6 +167,7 @@ def collect_report() -> dict[str, Any]:
         "platform": platform.platform(),
         "core": core,
         "optional": optional,
+        "backends": _backends_report(),
         "demo_memory": memory,
         "model_weights": _model_weights(),
         "cuda": _cuda_report(),
@@ -204,6 +211,10 @@ def render_report(report: dict[str, Any]) -> str:
         lines.append(f"       {memory['answer']}")
     if memory.get("error"):
         lines.append(f"       {memory['error']}")
+    lines.extend(["", "Memory backends"])
+    for name, available in report.get("backends", {}).items():
+        mark = "ok" if available else "--"
+        lines.append(f"  [{mark}] {name}")
     lines.extend(["", "Model weights"])
     if report["model_weights"]:
         lines.extend(f"  [ok] {path}" for path in report["model_weights"])

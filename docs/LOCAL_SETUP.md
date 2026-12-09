@@ -1,9 +1,8 @@
 # Local setup for offline evaluation (RTX 4060 / 8 GB)
 
-This is the reproducible setup for `eval_pipeline.py`, `baseline_dense.py` and
-`generate_paper_assets.py`. It assumes an NVIDIA RTX 4060 with a working CUDA
-driver. All model paths resolve from the repository root and are listed in
-`config.yaml`.
+This is the reproducible setup for `scripts/eval_pipeline.py` and `scripts/baseline_dense.py`.
+It assumes an NVIDIA RTX 4060 with a working CUDA driver. All model paths resolve
+from the repository root and are listed in `configs/default.yaml`.
 
 ## 1. Python environment
 
@@ -267,7 +266,11 @@ Dense 1 FPS baseline (Task 4):
 python baseline_dense.py \
   --video data/real/cook/aria_cook_45s.mp4 \
   --qa data/qa/cook_45s.json \
-  --config config.yaml \
+```bash
+python scripts/baseline_dense.py \
+  --video data/real/cook/aria_cook_45s.mp4 \
+  --qa data/qa/cook_45s.json \
+  --config configs/default.yaml \
   --captioner florence \
   --llm-backend template \
   --out runs/eval/baseline_cook
@@ -280,38 +283,12 @@ runs/eval/baseline_cook/baseline_results.json
 runs/eval/baseline_cook/baseline_summary.md
 ```
 
-Paper table (Task 5):
-
-```bash
-python generate_paper_assets.py \
-  --chronicle runs/eval/cook/results.json \
-  --baseline runs/eval/baseline_cook/baseline_results.json \
-  --out paper/table_comparison.tex
-```
-
-Outputs:
-
-```text
-paper/table_comparison.tex
-paper/table_comparison.md
-paper/table_comparison.json
-```
-
-Supplementary matrix across all model configurations:
-
-```bash
-python generate_matrix_table.py \
-  --run-dir runs/bench \
-  --run-dir runs/bench_holo \
-  --out paper/table_matrix.tex
-```
-
 ## 5. Offline smoke test
 
 No weights, no CUDA, no Ollama:
 
 ```bash
-python eval_pipeline.py --offline --max-frames 30 --evaluate \
+python scripts/eval_pipeline.py --offline --max-frames 30 --evaluate \
   --out runs/eval/smoke
 ```
 

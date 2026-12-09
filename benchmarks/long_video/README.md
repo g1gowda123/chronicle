@@ -31,10 +31,10 @@ sha256 aff54884393f73b73be87efadf1a5010ebb4c00a80efbbe3d67c996d18e51f6a
 Run:
 
 ```bash
-python eval_pipeline.py \
+python scripts/eval_pipeline.py \
   --video data/real/holoassist_z210_257s.mp4 \
   --qa data/qa/holoassist_z210_40q.json \
-  --config config_longvideo.yaml \
+  --config configs/longvideo.yaml \
   --captioner florence --llm-backend template \
   --out runs/eval/holo_z210_40q --evaluate
 ```
