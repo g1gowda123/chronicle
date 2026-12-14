@@ -1,109 +1,36 @@
-# SPORE status
+# SPORE Status
 
-**Branch:** `research/spore-perception`  
-**Updated:** 2026-12-04  
-**Branch point:** `1200f84`. `main` has since advanced to `b86f5aa`; this branch has not been rebased.
+- **Branch:** `research/spore-perception` (`spore-perception` mirror)
+- **Frozen Evaluation Tag & Commit:** `spore-eval-v1` (`5c704525476b05b6529ef5baef7517fcc45b80c6`)
+- **Updated:** 2026-12-15
+- **Single Paper Draft:** [`research/SPORE_PAPER_SUBMISSION.md`](research/SPORE_PAPER_SUBMISSION.md)
+- **Ego4D Report & Manifests:** [`research/EGO4D_EVAL.md`](research/EGO4D_EVAL.md), [`research/manifests/`](research/manifests/)
 
-This page is the short status view. The experiment log is
-[`research/SPORE.md`](research/SPORE.md), the paper draft is
-[`research/SPORE_PAPER.md`](research/SPORE_PAPER.md), and the full history is
-[`research/HANDOFF.md`](research/HANDOFF.md).
+## Public Ego4D Headline Summary
 
-## What is implemented
+- **Ego4D-NLQ Equal-Budget VLM (`nlq_heldout24`, `24` unseen videos, `n=359`, `k=5`, `Qwen2.5-VL-3B`):**
+  - `SPORE-5 + Qwen` point-hit: **`0.0919`** `[0.0606, 0.1250]` vs. `Raw-Uniform-5 + Qwen`: **`0.0279`** `[0.0113, 0.0461]` (clip-cluster paired delta **`+0.0641` `95% CI [+0.0316, +0.0997]`**).
+  - `SPORE-5 + Qwen` `R@1 (tIoU >= 0.3)`: **`0.0390`** vs. `Raw-Uniform-5`: **`0.0056`** (`+0.0334 [+0.0088, +0.0620]`).
+  - Retrieval `Any-Hit@5`: **`0.1922`** vs. **`0.1226`** (`+0.0696 [+0.0221, +0.1183]`); `k=8` (`333.1 KB`) matches `Raw-Uniform k=12` (`515.3 KB`, `-35%` evidence bytes).
+- **Ego4D-VQ2D (`heldout35` cross-split validation, `35` unseen videos, `n=209` valid of 210):**
+  - `SPORE+DINOv2` (`P0+P1`, dev-motivated fixes): `tAP@0.25 = 0.0927`, `stAP@0.25 = 0.0450`, `Recovery@0.50 = 16.25%` (`+4.19% [+1.93%, +6.40%]` over pre-patch `12.06%`), `Success = 24.88%`, `85.79%` query-time search efficiency (`3.60 s/q`).
+  - Store-only OVQ2D (`0` MP4 seeks): `tAP@0.25 = 0.0554`, `0.593 s/q`, `92.60%` efficiency.
+  - **Key Negative Result:** At equal `k=16` JPEG q82 + DINOv2 + Stage-3 tracking, SPORE hand+affine gating ties equal-budget uniform sampling (`tAP@0.25`: `0.0980` vs. `0.0999`, `delta = -0.0019 [-0.0429, +0.0332]`).
 
-- Label-free capsule store: objects, actions, scenes, text and speech capsules.
-- Motion, hand and visual-change gating for sparse frame retention.
-- Budgeted query-time routing and late semantic binding.
-- Context-frame retention and context-first binding.
-- Fused detection tracks, temporal/action scans, counting and inventory.
-- Compact split stores for long clips.
-- Detector-free scene recall (opt-in).
-- Optional support-surface head and support remeasurement (opt-in).
-- Grounded state answers (opt-in).
-- Absence/presence calibration probes (diagnostic, not a verifier).
+## Re-Verified Local Systems Results (YOLO-World-S Pseudo-GT)
 
-Entry points:
+Re-run cleanly on `spore-eval-v1`:
 
-| Component | Location |
-|---|---|
-| Capsule store | `chronicle/perception/capsules.py` |
-| SPORE perceiver and query engine | `chronicle/perception/spore.py` |
-| Real-clip benchmark | `scripts/spore_real_bench.py` |
-| Domain benchmark | `scripts/spore_domains.py` |
-| Absence probes | `scripts/spore_absence*.py` |
+| Clip | Semantic | `loc@.30` | Mean IoU | Calls/Q (Dense) | Compact Store | Evidence/Q |
+|---|---:|---:|---:|---:|---:|---:|
+| Cook 45 s (10 Qs) | .700 | 1.000 | .826 | 7.90 (150) | 2.98 MB | 80.5 KB |
+| Switch 34 s (8 Qs) | .875 | .750 | .611 | 7.38 (128) | 1.89 MB | 45.6 KB |
+| Play 45 s (4 Qs) | 1.000 | .667 | .475 | 4.75 (150) | 2.99 MB | 91.7 KB |
 
-## Headline results
+On HoloAssist `switch_34s` human action annotations (12 events), action-capsule consolidation gets `1.00` recall at `tIoU>=0.1` (`0.917` at `0.2–0.3`). Local 8-clip `Qwen2.5-VL-3B` Pareto check (`94` Qs) re-measured `SPORE+VLM 32/94 (.340)` vs. `Uniform+VLM 30/94 (.319)` — small-N noise compared to `nlq_heldout24`. Failure diagnostics (`z210` fine-object `.025`/`.125` and self-consistent Aria sanity check) remain in [`research/SPORE_PAPER.md`](research/SPORE_PAPER.md) and [`research/DOMAINS.md`](research/DOMAINS.md).
 
-These numbers come from dense YOLO-World pseudo-GT. They measure whether SPORE
-retains and routes the evidence needed to recover those detections; they are
-not independent open-world accuracy.
+## Key Known Boundaries
 
-| Clip | Semantic | loc@.30 | Mean IoU | Detector calls/query | Compact store |
-|---|---:|---:|---:|---:|---:|
-| Cook 45 s | .70 (7/10) | 1.00 | .826 | 7.9 (dense 150) | 3.11 MB |
-| Switch 34 s | .875 (7/8) | .75 | .611 | 7.4 (dense 128) | 1.95 MB |
-| Play 45 s | 1.00 (4/4) | .667 | .475 | — | 3.11 MB |
-| HoloAssist z210 257 s | .05 | 1.00 | .77 | 12.65 | 7.55 MB |
-
-The z210 semantic score is intentionally low: fine objects such as game cards,
-SD cards and wrist straps are not recovered reliably by YOLO-World even on hand
-crops. The long-video diagnostic remains hard.
-
-Held-out Aria domains (four 45 s windows, twelve automatic questions each):
-
-| Metric | Value |
-|---|---:|
-| Semantic agreement | 1.000 (48/48) |
-| loc@.30 | .875 |
-| Mean IoU | .681 |
-| Detector calls/query | 4.46 |
-
-Those questions and reference boxes are generated from dense YOLO-World, so this
-is a retention/routing result. The independent Aria scene boxes are not yet
-usable as strict ground truth.
-
-Operational measurements:
-
-- Ingest: roughly 19–27 s for a 34–45 s clip.
-- First-touch cup: 4.6 s, against an annotated 4.5 s.
-- Steady-state query latency: ~201 ms mean / 151 ms median at 7.9 calls after
-  warmup.
-- Compact stores: 4.7–7.7 MB for the tested clips.
-
-## What the results mean
-
-SPORE is **not an accuracy improvement** over the base perception path in the
-current comparison. On the hand-written QA it scores Cook 7/10 and Switch 7/8;
-the base path scores Cook 8/10 and Switch 7/8. Play is new on this branch.
-
-Its measured advantage is compute and storage: roughly 5–8 detector calls per
-query instead of 128–150 dense calls, with a small capsule store. Ingest is not
-free.
-
-## Known limitations and negative results
-
-- All headline clip numbers use dense pseudo-GT, not human annotation.
-- The held-out Aria checks are not independent; the scene-box projection is not
-  verified against the preview stream.
-- Fine-object detection remains unsolved for the HoloAssist diagnostic.
-- The Cook failures are a shelf/countertop support error and a plate-destination
-  tracking error; do not tune on Cook.
-- A post-hoc Cook audit found two silver-label errors. The original .70 stays
-  the comparable headline; the audited diagnostic is .90, including a genuine
-  action-grounding miss for “what is the person slicing?”.
-- Absence verification is not solved: absolute CLIP scores do not separate
-  absent from present terms reliably.
-- Scene recall is opt-in and only ranks a term assumed present.
-- The support-surface head is opt-in; it fixes some wall/floor cases but
-  overrides a truncated TV on `play_3`.
-- No real annotated subset or second detector has been added yet.
-
-## Source of truth
-
-- Design and experiments: [`research/SPORE.md`](research/SPORE.md)
-- Paper draft: [`research/SPORE_PAPER.md`](research/SPORE_PAPER.md)
-- State answers: [`research/STATE.md`](research/STATE.md)
-- Held-out domains: [`research/DOMAINS.md`](research/DOMAINS.md)
-- Absence probes: [`research/ABSENCE.md`](research/ABSENCE.md)
-- QA audit: [`research/QA_AUDIT.md`](research/QA_AUDIT.md)
-- History and environment: [`research/HANDOFF.md`](research/HANDOFF.md)
+1. Ingest runs at `~0.8–1.1×` real-time (`14,197.6 s` across 35 held-out clips), limiting deployment to offline-ingest until CPU decoding/MediaPipe is bypassed or downscaled.
+2. `183.0 MB/hr` compact storage requires rolling retention eviction for multi-day wearable capture and carries on-device home/face JPEG privacy considerations ([`research/SPORE_PAPER_SUBMISSION.md`](research/SPORE_PAPER_SUBMISSION.md) §6).
+3. Physical absence verification ([`research/ABSENCE.md`](research/ABSENCE.md)) and 2D spatial states ([`research/STATE.md`](research/STATE.md)) remain unreliable without a VLM reader.

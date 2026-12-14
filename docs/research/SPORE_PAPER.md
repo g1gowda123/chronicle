@@ -1,6 +1,8 @@
 # SPORE: Sparse Perception with Open-vocabulary Retrieval and Evidence
 
-Status: paper draft / experiment log. Branch `research/spore-perception`.
+> **Extended Experiment Log & Appendix (Nov 2026).** The single canonical paper submission draft is [SPORE_PAPER_SUBMISSION.md](SPORE_PAPER_SUBMISSION.md), and Ego4D v2.1 benchmark evaluations are in [EGO4D_EVAL.md](EGO4D_EVAL.md).
+
+Status: extended appendix / experiment log. Branch `research/spore-perception`.
 Everything below is measured on the current prototype unless marked as a
 hypothesis. Numbers are pseudo-GT numbers, not human-annotated benchmark
 numbers; see Threats to Validity.
