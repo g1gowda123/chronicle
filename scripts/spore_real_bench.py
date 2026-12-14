@@ -29,11 +29,11 @@ from pathlib import Path
 import numpy as np
 
 ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    pass
 for path in (str(ROOT), str(ROOT / "scripts")):
     if path not in sys.path:
         sys.path.insert(0, path)
-
-import torch  # noqa: E402
 
 from chronicle.perception.capsules import CapsuleStore  # noqa: E402
 from chronicle.perception.config import PerceptionConfig  # noqa: E402
@@ -695,6 +695,8 @@ def main() -> None:
         default="nvidia/segformer-b0-finetuned-ade-512-512",
     )
     args = parser.parse_args()
+    import torch
+
     torch.set_grad_enabled(False)
     if torch.cuda.is_available():
         torch.cuda.reset_peak_memory_stats()

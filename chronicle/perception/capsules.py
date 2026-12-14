@@ -670,10 +670,29 @@ class CapsuleStore:
         self.speech.append(speech)
 
     def add_context(self, context: ContextFrame, *, max_frames: int = 400) -> None:
-        self.contexts.append(context)
-        self.contexts.sort(key=lambda item: item.timestamp)
+        if self.contexts and context.timestamp < self.contexts[-1].timestamp:
+            self.contexts.append(context)
+            self.contexts.sort(key=lambda item: item.timestamp)
+        else:
+            self.contexts.append(context)
+        if max_frames <= 0:
+            self.contexts.clear()
+            return
         if len(self.contexts) > max_frames:
-            del self.contexts[: len(self.contexts) - max_frames]
+            if max_frames < 3:
+                del self.contexts[: len(self.contexts) - max_frames]
+                return
+            # Evict the densest interior frame so long sessions keep timeline-wide
+            # coverage instead of forgetting earlier minutes via FIFO deletion.
+            while len(self.contexts) > max_frames:
+                best_idx = 1
+                best_span = float("inf")
+                for idx in range(1, len(self.contexts) - 1):
+                    span = self.contexts[idx + 1].timestamp - self.contexts[idx - 1].timestamp
+                    if span < best_span:
+                        best_span = span
+                        best_idx = idx
+                self.contexts.pop(best_idx)
 
     def context_at(self, timestamp: float, *, max_gap: float = 1.5) -> ContextFrame | None:
         best: ContextFrame | None = None

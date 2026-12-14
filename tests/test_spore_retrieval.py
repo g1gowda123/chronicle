@@ -102,6 +102,8 @@ def test_retrieve_contexts_chronological_and_fallback() -> None:
     assert [item.context.timestamp for item in retrieved] == sorted(
         item.context.timestamp for item in retrieved
     )
+    causal = engine.retrieve_contexts("What happened?", top_k=5, max_timestamp=6.0)
+    assert causal and all(item.context.timestamp <= 6.0 for item in causal)
 
 
 def test_query_visual_localises_latest_matching_crop() -> None:

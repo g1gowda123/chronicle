@@ -101,6 +101,7 @@ class SporeQueryEngine:
         self._owns_detector = detector is None
         self._surface: SurfaceSegmenter | None = None
         self._fixed_verifier: Any = None
+        self._visual_matcher: Any = None
         self._text_cache: dict[str, np.ndarray | None] = {}
         self._detection_cache: dict[tuple[Any, tuple[str, ...]], list[Detection]] = {}
         self._prefetch: dict[tuple[Any, tuple[str, ...]], list[Detection]] = {}
@@ -114,6 +115,8 @@ class SporeQueryEngine:
             self._detector.close()
         if self._surface is not None:
             self._surface.close()
+        if self._visual_matcher is not None:
+            self._visual_matcher.close()
 
     def __enter__(self) -> SporeQueryEngine:
         return self
@@ -3223,6 +3226,7 @@ class SporeQueryEngine:
         top_k: int = 5,
         terms: Sequence[str] | None = None,
         at_time: float | None = None,
+        max_timestamp: float | None = None,
         budget: int | None = None,
         min_gap_s: float = 0.75,
         chronological: bool = False,
@@ -3253,6 +3257,8 @@ class SporeQueryEngine:
         ) -> None:
             if context is None or not context.image_jpeg:
                 return
+            if max_timestamp is not None and context.timestamp > max_timestamp:
+                return
             entry = candidates.get(context.frame_index)
             if entry is None:
                 entry = RetrievedContext(
@@ -3280,6 +3286,8 @@ class SporeQueryEngine:
                 use_end_prior=at_time is not None,
             ):
                 for view in capsule.best_views:
+                    if max_timestamp is not None and view.timestamp > max_timestamp:
+                        continue
                     context = self.store.context_at(
                         view.timestamp, max_gap=self.config.context_max_gap
                     )
@@ -3316,6 +3324,8 @@ class SporeQueryEngine:
                 for scene in self.store.scenes:
                     if scene.embedding is None:
                         continue
+                    if max_timestamp is not None and scene.timestamp > max_timestamp:
+                        continue
                     sim = _cosine(s_vec, scene.embedding)
                     time_bonus = (
                         0.20 * math.exp(-abs(scene.timestamp - at_time) / 3.0)
@@ -3333,16 +3343,23 @@ class SporeQueryEngine:
 
         if not candidates:
             # Uniform fallback over stored contexts when no capsule/scene hit exists.
-            total = len(self.store.contexts)
+            eligible = [
+                ctx
+                for ctx in self.store.contexts
+                if max_timestamp is None or ctx.timestamp <= max_timestamp
+            ]
+            total = len(eligible)
+            if total == 0:
+                return []
             indices = sorted(
                 {min(total - 1, int(round(i * (total - 1) / max(1, top_k - 1)))) for i in range(min(top_k, total))}
             )
             selected = [
                 RetrievedContext(
-                    context=self.store.contexts[idx],
+                    context=eligible[idx],
                     score=0.0,
                     reasons=["uniform_fallback"],
-                    evidence_bytes=len(self.store.contexts[idx].image_jpeg),
+                    evidence_bytes=len(eligible[idx].image_jpeg),
                 )
                 for idx in indices
             ]
@@ -3368,46 +3385,44 @@ class SporeQueryEngine:
             chosen.sort(key=lambda item: item.context.timestamp)
         return chosen
 
-    def query_visual(
+    def _use_dense_visual_matcher(self) -> bool:
+        mode = str(getattr(self.config, "visual_matcher", "auto")).lower()
+        if mode == "clip":
+            return False
+        if mode == "dinov2":
+            return True
+        if self.perception.embedder.backend in {"stub", "color"}:
+            return False
+        if self._embedder is not None and any(
+            tok in type(self._embedder).__name__.lower() for tok in ("stub", "color")
+        ):
+            return False
+        from chronicle.perception.visual_match import is_available
+
+        return is_available()
+
+    def _get_visual_matcher(self) -> Any:
+        if self._visual_matcher is None:
+            from chronicle.perception.visual_match import DenseVisualMatcher
+
+            self._visual_matcher = DenseVisualMatcher(
+                model_name=self.config.visual_dino_model,
+            )
+        return self._visual_matcher
+
+    def _route_visual_contexts(
         self,
-        query_crop: np.ndarray,
+        query_vec: np.ndarray,
         *,
-        candidate_frames: int = 8,
-        prefer_latest: bool = True,
-        at_time: float | None = None,
-        max_timestamp: float | None = None,
-        min_similarity: float = 0.22,
-    ) -> SporeAnswer:
-        """Localise a visual object crop without class labels (e.g. Ego4D-VQ2D).
-
-        Embeds ``query_crop`` with OpenCLIP, routes to matching capsules and
-        scenes, generates aspect-aware candidate boxes on the retained context
-        frames, and scores them in a batched visual-embedding pass.
-        """
-        start = time.perf_counter()
-        answer = SporeAnswer(question="<visual_query>", terms=["<visual_query>"])
-        if query_crop is None or query_crop.size == 0 or not self.store.contexts:
-            answer.elapsed_s = time.perf_counter() - start
-            return answer
-        query_vec = self._embed_image(query_crop)
-        if query_vec is None:
-            answer.elapsed_s = time.perf_counter() - start
-            return answer
-        query_hsv = _hsv_descriptor(query_crop)
-        q_h, q_w = query_crop.shape[:2]
-        q_aspect = float(q_w) / max(1.0, float(q_h))
-
-        # 1. Gather candidate contexts from capsules and scene embeddings.
+        candidate_frames: int,
+        max_timestamp: float | None,
+    ) -> list[tuple[float, ContextFrame, list[ObjectCapsule]]]:
+        """Rank retained contexts via unbiased capsule-view + scene cosine similarity."""
         context_scores: dict[int, tuple[float, ContextFrame, list[ObjectCapsule]]] = {}
-        routed = self._route_scored(
-            [query_vec],
-            budget=max(self.config.query_capsules, candidate_frames * 2),
-            at_time=at_time,
-            prefer_latest=prefer_latest,
-        )
-        answer.capsules_considered = len(routed)
-        for cap_score, capsule in routed:
+        for capsule in self.store.capsules.values():
             for view in capsule.best_views:
+                if view.embedding is None:
+                    continue
                 if max_timestamp is not None and view.timestamp > max_timestamp:
                     continue
                 context = self.store.context_at(
@@ -3417,57 +3432,212 @@ class SporeQueryEngine:
                     continue
                 if max_timestamp is not None and context.timestamp > max_timestamp:
                     continue
-                view_sim = _cosine(query_vec, view.embedding)
+                score = float(_cosine(query_vec, view.embedding))
                 prev = context_scores.get(context.frame_index)
-                score = float(view_sim) + 0.25 * float(cap_score)
                 if prev is None:
                     context_scores[context.frame_index] = (score, context, [capsule])
                 else:
                     caps = prev[2] if capsule in prev[2] else prev[2] + [capsule]
                     context_scores[context.frame_index] = (max(prev[0], score), context, caps)
 
-        if self.store.scenes:
-            scene_hits = sorted(
-                (
-                    (_cosine(query_vec, scene.embedding), scene)
-                    for scene in self.store.scenes
-                    if scene.embedding is not None
-                ),
-                key=lambda item: item[0],
-                reverse=True,
-            )[: max(4, candidate_frames)]
-            for sim, scene in scene_hits:
-                if max_timestamp is not None and scene.timestamp > max_timestamp:
-                    continue
-                context = self.store.context_at(
-                    scene.timestamp, max_gap=self.config.context_max_gap
-                )
-                if context is None or not context.image_jpeg:
-                    continue
-                if max_timestamp is not None and context.timestamp > max_timestamp:
-                    continue
-                prev = context_scores.get(context.frame_index)
-                if prev is None:
-                    context_scores[context.frame_index] = (float(sim), context, [])
-                else:
-                    context_scores[context.frame_index] = (max(prev[0], float(sim)), context, prev[2])
+        for scene in self.store.scenes:
+            if scene.embedding is None:
+                continue
+            if max_timestamp is not None and scene.timestamp > max_timestamp:
+                continue
+            context = self.store.context_at(
+                scene.timestamp, max_gap=self.config.context_max_gap
+            )
+            if context is None or not context.image_jpeg:
+                continue
+            if max_timestamp is not None and context.timestamp > max_timestamp:
+                continue
+            score = float(_cosine(query_vec, scene.embedding))
+            prev = context_scores.get(context.frame_index)
+            if prev is None:
+                context_scores[context.frame_index] = (score, context, [])
+            else:
+                context_scores[context.frame_index] = (max(prev[0], score), context, prev[2])
 
-        # Also include the tail contexts when searching for the latest occurrence
-        # in case the final sighting was after capsule eviction/compaction.
-        if prefer_latest and self.store.contexts:
+        if not context_scores and self.store.contexts:
             eligible = [
                 ctx
                 for ctx in self.store.contexts
                 if ctx.image_jpeg and (max_timestamp is None or ctx.timestamp <= max_timestamp)
             ]
-            for context in eligible[-min(4, len(eligible)) :]:
-                if context.frame_index not in context_scores:
-                    context_scores[context.frame_index] = (0.05, context, [])
+            for context in eligible[-min(candidate_frames, len(eligible)) :]:
+                context_scores[context.frame_index] = (0.0, context, [])
 
-        ranked_contexts = sorted(
+        k_target = max(1, candidate_frames)
+        ordered = sorted(
             context_scores.values(), key=lambda item: item[0], reverse=True
-        )[: max(1, candidate_frames)]
-        ranked_contexts.sort(key=lambda item: item[1].timestamp)
+        )
+        # First pass enforces temporal diversity (min 1.0s gap) so one burst
+        # cannot consume all slots; backfill remaining highest-scoring contexts.
+        ranked: list[tuple[float, ContextFrame, list[ObjectCapsule]]] = []
+        picked_ids: set[int] = set()
+        for item in ordered:
+            ts = item[1].timestamp
+            if all(abs(ts - prev[1].timestamp) >= 1.0 for prev in ranked):
+                ranked.append(item)
+                picked_ids.add(item[1].frame_index)
+                if len(ranked) >= k_target:
+                    break
+        if len(ranked) < k_target:
+            for item in ordered:
+                if item[1].frame_index not in picked_ids:
+                    ranked.append(item)
+                    picked_ids.add(item[1].frame_index)
+                    if len(ranked) >= k_target:
+                        break
+        ranked.sort(key=lambda item: item[1].timestamp)
+        return ranked
+
+    def expand_visual_track(
+        self,
+        query_crop: np.ndarray,
+        seed_time: float,
+        seed_box: BBox,
+        seed_score: float,
+        *,
+        max_timestamp: float,
+        ann_fps: float,
+        video_fps: float,
+        scale: float,
+        max_steps: int = 25,
+    ) -> tuple[list[tuple[int, BBox]], int]:
+        """Expand a winning ``query_visual`` detection into a 5 fps response track."""
+        center_fno = max(0, int(round(seed_time * ann_fps)))
+        max_fno = max(center_fno, int(round(max_timestamp * ann_fps)))
+        if not self.source or not self._use_dense_visual_matcher():
+            return [(center_fno, seed_box)], 0
+        matcher = self._get_visual_matcher()
+        return matcher.expand_track(
+            self.source,
+            query_crop,
+            center_fno,
+            seed_box,
+            seed_score,
+            max_fno=max_fno,
+            ann_fps=ann_fps,
+            video_fps=video_fps,
+            scale=scale,
+            max_steps=max_steps,
+            thresh_ratio=self.config.visual_heatmap_thresh,
+        )
+
+    def query_visual(
+        self,
+        query_crop: np.ndarray,
+        *,
+        candidate_frames: int | None = None,
+        prefer_latest: bool = True,
+        at_time: float | None = None,
+        max_timestamp: float | None = None,
+        min_similarity: float = 0.22,
+    ) -> SporeAnswer:
+        """Localise a visual object crop without class labels (e.g. Ego4D-VQ2D).
+
+        Embeds ``query_crop`` with OpenCLIP, routes unbiasedly to retained
+        context frames via capsules and scenes, and matches either via DINOv2
+        dense patch-token Chamfer matching or multi-scale sliding crops.
+        """
+        start = time.perf_counter()
+        self._ensure_backends()
+        answer = SporeAnswer(question="<visual_query>", terms=["<visual_query>"])
+        if query_crop is None or query_crop.size == 0 or not self.store.contexts:
+            answer.elapsed_s = time.perf_counter() - start
+            return answer
+        query_vec = self._embed_image(query_crop)
+        if query_vec is None:
+            answer.elapsed_s = time.perf_counter() - start
+            return answer
+
+        k_frames = (
+            int(candidate_frames)
+            if candidate_frames is not None
+            else int(self.config.visual_candidate_frames)
+        )
+        ranked_contexts = self._route_visual_contexts(
+            query_vec,
+            candidate_frames=k_frames,
+            max_timestamp=max_timestamp,
+        )
+        answer.capsules_considered = sum(len(caps) for _, _, caps in ranked_contexts)
+
+        if self._use_dense_visual_matcher():
+            matcher = self._get_visual_matcher()
+            q_center, q_hsv, q_aspect, topk_k = matcher.encode_query(query_crop)
+            scored_frames: list[tuple[float, BBox, ContextFrame]] = []
+            for _prior, context, _caps in ranked_contexts:
+                frame = context.image()
+                if frame is None:
+                    continue
+                sc, bx = matcher.score_frame(
+                    frame,
+                    q_center,
+                    q_hsv,
+                    q_aspect,
+                    topk_k,
+                    frame_index=context.frame_index,
+                    thresh_ratio=self.config.visual_heatmap_thresh,
+                )
+                if bx is not None:
+                    scored_frames.append((sc, bx, context))
+
+            answer.stats["accessed_frames"] = len(scored_frames)
+            if scored_frames:
+                raw_scores = np.array([item[0] for item in scored_frames], dtype=np.float32)
+                mean_sc = float(raw_scores.mean())
+                std_sc = max(0.02, float(raw_scores.std()))
+                peak = float(raw_scores.max())
+                margin = float(self.config.visual_latest_margin)
+                if prefer_latest:
+                    eligible = [
+                        item
+                        for item in scored_frames
+                        if item[0] >= max(min_similarity, peak - margin)
+                    ]
+                    chosen = (
+                        max(eligible, key=lambda item: (item[2].timestamp, item[0]))
+                        if eligible
+                        else max(scored_frames, key=lambda item: item[0])
+                    )
+                else:
+                    chosen = max(scored_frames, key=lambda item: item[0])
+                win_sc, best_box, win_ctx = chosen
+                if win_sc >= min_similarity:
+                    score_z = (win_sc - mean_sc) / std_sc
+                    answer.stats["raw_score"] = float(win_sc)
+                    answer.stats["score_z"] = float(score_z)
+                    answer.bindings.append(
+                        Binding(
+                            term="<visual_query>",
+                            label="visual_target",
+                            capsule_id="",
+                            confidence=float(win_sc),
+                            timestamp=float(win_ctx.timestamp),
+                            bbox=best_box,
+                            clip_similarity=float(win_sc),
+                            views_agree=1,
+                            views_tried=len(ranked_contexts),
+                            provenance="visual_dino",
+                        )
+                    )
+            answer.evidence_bytes = self._evidence_bytes(answer.bindings)
+            answer.abstained = not answer.bindings
+            if answer.bindings:
+                best = answer.bindings[0]
+                answer.answer = f"visual_target at {best.timestamp:.1f}s"
+            else:
+                answer.answer = "not enough evidence"
+            answer.elapsed_s = time.perf_counter() - start
+            return answer
+
+        # Fallback: OpenCLIP / stub sliding-window crop matcher
+        query_hsv = _hsv_descriptor(query_crop)
+        q_h, q_w = query_crop.shape[:2]
+        q_aspect = float(q_w) / max(1.0, float(q_h))
 
         # 2. Score aspect-matched spatial proposals + capsule boxes on each frame.
         assert self._embedder is not None
@@ -3484,11 +3654,11 @@ class SporeQueryEngine:
                         proposals.append(view.bbox.clipped(f_w, f_h))
                         proposals.append(view.bbox.expanded(0.2 * max(view.bbox.width, view.bbox.height), bounds=(f_w, f_h)))
             min_dim = float(min(f_w, f_h))
-            for frac in (0.14, 0.24, 0.36):
+            for frac in (0.42, 0.26, 0.16):
                 box_h = max(24.0, min_dim * frac)
                 box_w = max(24.0, min(float(f_w) * 0.85, box_h * min(2.5, max(0.4, q_aspect))))
-                step_x = max(16.0, box_w * 0.55)
-                step_y = max(16.0, box_h * 0.55)
+                step_x = max(16.0, box_w * 0.65)
+                step_y = max(16.0, box_h * 0.65)
                 y = 0.0
                 while y + box_h <= f_h + 1.0:
                     x = 0.0
@@ -3503,7 +3673,7 @@ class SporeQueryEngine:
                     continue
                 if all(box.iou(existing) < 0.85 for existing in deduped):
                     deduped.append(box)
-                if len(deduped) >= 48:
+                if len(deduped) >= 96:
                     break
             if not deduped:
                 continue
@@ -3539,7 +3709,7 @@ class SporeQueryEngine:
         if tracks:
             if prefer_latest:
                 global_peak = max(max(track.confidences) for track in tracks)
-                eligible_floor = max(min_similarity, global_peak - 0.12)
+                eligible_floor = max(min_similarity, global_peak - 0.03)
 
                 def _track_rank(track: _DetectionTrack) -> tuple[int, float, float]:
                     peak = max(track.confidences)

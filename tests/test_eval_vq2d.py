@@ -160,3 +160,31 @@ def test_evaluate_vq2d_end_to_end_on_synthetic_clip(tmp_path: Path) -> None:
     assert report["queries"] == 1
     assert report["temporal_hit"] == 1.0
     assert report["success_25"] == 1.0
+
+
+def test_add_context_min_gap_eviction_preserves_full_timeline() -> None:
+    from chronicle.perception.capsules import CapsuleStore, ContextFrame
+
+    store = CapsuleStore()
+    for idx in range(50):
+        store.add_context(
+            ContextFrame(timestamp=float(idx), frame_index=idx * 4, image_jpeg=b"x"),
+            max_frames=10,
+        )
+    assert len(store.contexts) == 10
+    assert store.contexts[0].timestamp == 0.0
+    assert store.contexts[-1].timestamp == 49.0
+    # Interior coverage should still span the timeline rather than FIFO tail-only.
+    assert any(10.0 <= c.timestamp <= 30.0 for c in store.contexts)
+
+
+def test_box_from_heatmap_connected_component() -> None:
+    from chronicle.perception.visual_match import box_from_heatmap
+
+    hmap = np.full((10, 16), 0.1, dtype=np.float32)
+    hmap[3:6, 6:10] = 0.85
+    box = box_from_heatmap(hmap, 4, 7, 640, 400, query_aspect=1.0, thresh_ratio=0.78)
+    assert 220.0 <= box.x1 <= 260.0
+    assert 380.0 <= box.x2 <= 430.0
+    assert 100.0 <= box.y1 <= 140.0
+    assert 220.0 <= box.y2 <= 260.0

@@ -54,6 +54,7 @@ class VQ2DQuery:
     response_track: list[tuple[int, BBox]]
     original_width: int
     original_height: int
+    clip_fps: float | None = None
 
 
 def parse_vq_box(entry: dict[str, Any], *, scale_x: float = 1.0, scale_y: float = 1.0) -> BBox:
@@ -76,9 +77,11 @@ def load_vq2d_queries(
     by_clip: dict[str, list[VQ2DQuery]] = {}
     count = 0
 
-    def _add(clip_uid: str, qid: str, item: dict[str, Any]) -> None:
+    def _add(clip_uid: str, qid: str, item: dict[str, Any], *, clip_fps: float | None = None) -> None:
         nonlocal count
         if max_queries is not None and count >= max_queries:
+            return
+        if item.get("is_valid") is False:
             return
         vc = item.get("visual_crop") or {}
         rt = item.get("response_track") or []
@@ -99,6 +102,7 @@ def load_vq2d_queries(
             ],
             original_width=orig_w,
             original_height=orig_h,
+            clip_fps=clip_fps,
         )
         by_clip.setdefault(clip_uid, []).append(query)
         count += 1
@@ -107,17 +111,19 @@ def load_vq2d_queries(
         for video in raw.get("videos", []):
             for clip in video.get("clips", []):
                 clip_uid = str(clip.get("clip_uid", ""))
+                raw_fps = clip.get("clip_fps")
+                clip_fps = float(raw_fps) if raw_fps else None
                 for ann in clip.get("annotations", []):
                     qset = ann.get("query_sets", {})
                     if isinstance(qset, dict):
                         for qid, qdata in qset.items():
-                            _add(clip_uid, str(qid), qdata)
+                            _add(clip_uid, str(qid), qdata, clip_fps=clip_fps)
                     elif isinstance(qset, list):
                         for idx, qdata in enumerate(qset):
-                            _add(clip_uid, str(qdata.get("query_idx", idx)), qdata)
+                            _add(clip_uid, str(qdata.get("query_idx", idx)), qdata, clip_fps=clip_fps)
                 if "query_set" in clip:
                     for idx, qdata in enumerate(clip["query_set"]):
-                        _add(clip_uid, str(qdata.get("query_idx", idx)), qdata)
+                        _add(clip_uid, str(qdata.get("query_idx", idx)), qdata, clip_fps=clip_fps)
     elif isinstance(raw, list):
         for idx, item in enumerate(raw):
             _add(str(item.get("clip_uid", "")), str(item.get("query_id", idx)), item)
@@ -201,9 +207,11 @@ def evaluate_vq2d(
     by_clip: dict[str, list[VQ2DQuery]],
     clips_dir: Path,
     store_dir: Path,
-    candidate_frames: int = 8,
+    candidate_frames: int = 16,
     min_similarity: float = 0.20,
     embedder_backend: str | None = None,
+    visual_matcher: str = "auto",
+    expand_track: bool = False,
 ) -> dict[str, Any]:
     perception = PerceptionConfig()
     if embedder_backend is not None:
@@ -217,15 +225,33 @@ def evaluate_vq2d(
         if not clip_path.exists():
             continue
         fps, orig_w, orig_h = _video_meta(clip_path)
-        scale = min(1.0, float(SporeConfig().max_width) / max(1, orig_w))
+        spore_cfg = SporeConfig()
+        scale = min(1.0, float(spore_cfg.max_width) / max(1, orig_w))
         store_path = store_dir / f"{clip_uid}_store/store.json"
-        if store_path.exists():
+        meta_path = store_dir / f"{clip_uid}_store/eval_meta.json"
+        expected_cfg = {
+            "max_width": int(spore_cfg.max_width),
+            "sample_fps": float(spore_cfg.sample_fps),
+            "context_max_frames": int(spore_cfg.context_max_frames),
+        }
+        cache_hit = store_path.exists()
+        if cache_hit:
             store = CapsuleStore.load(store_path)
-            ingest_s = 0.0
+            recorded_ingest = 0.0
+            if meta_path.exists():
+                meta = json.loads(meta_path.read_text(encoding="utf-8"))
+                recorded_ingest = float(meta.get("ingest_s", 0.0))
+                if meta.get("config") and meta["config"] != expected_cfg:
+                    print(
+                        f"[vq2d] WARNING: cached store {clip_uid} config mismatch "
+                        f"{meta['config']} != {expected_cfg}",
+                        flush=True,
+                    )
+            ingest_s = recorded_ingest
         else:
             hands = build_hands(perception, source_name=str(clip_path))
             perceiver = SporePerceiver(
-                SporeConfig(), perception, embedder=embedder, hands=hands
+                spore_cfg, perception, embedder=embedder, hands=hands
             )
             t0 = time.perf_counter()
             store = perceiver.ingest(str(clip_path))
@@ -238,58 +264,173 @@ def evaluate_vq2d(
                 include_view_images=False,
                 include_scene_images=False,
             )
+            meta_path.write_text(
+                json.dumps({"ingest_s": round(ingest_s, 3), "config": expected_cfg}, indent=2),
+                encoding="utf-8",
+            )
+        print(
+            f"[vq2d] clip={clip_uid} queries={len(queries)} "
+            f"ingest={ingest_s:.1f}s({'cached' if cache_hit else 'fresh'}) "
+            f"contexts={len(store.contexts)} capsules={len(store.capsules)}",
+            flush=True,
+        )
 
         engine = SporeQueryEngine(
             store,
-            SporeConfig(late_binding=False),
+            SporeConfig(
+                late_binding=False,
+                visual_matcher=visual_matcher,
+                visual_candidate_frames=candidate_frames,
+            ),
             perception,
             embedder=embedder,
             source=str(clip_path),
         )
-        for q in queries:
-            frame = _read_frame_at(clip_path, q.crop_frame)
-            if frame is None:
-                continue
-            f_h, f_w = frame.shape[:2]
-            x1 = max(0, int(round(q.crop_box.x1)))
-            y1 = max(0, int(round(q.crop_box.y1)))
-            x2 = min(f_w, int(round(q.crop_box.x2)))
-            y2 = min(f_h, int(round(q.crop_box.y2)))
-            if x2 <= x1 or y2 <= y1:
-                continue
-            crop = frame[y1:y2, x1:x2]
-            query_time = q.query_frame / max(1.0, fps)
-            ans = engine.query_visual(
-                crop,
-                candidate_frames=candidate_frames,
-                prefer_latest=True,
-                at_time=query_time,
-                max_timestamp=query_time,
-                min_similarity=min_similarity,
-            )
-            best = ans.best
-            metrics = score_vq2d_prediction(
-                pred_bbox=best.bbox if best else None,
-                pred_time=best.timestamp if best else None,
-                response_track=q.response_track,
-                fps=fps,
-                scale_x=scale,
-                scale_y=scale,
-            )
-            results.append(
-                {
+        try:
+            for q in queries:
+                ann_fps = float(q.clip_fps) if q.clip_fps and q.clip_fps > 0 else fps
+                query_time = q.query_frame / max(1.0, ann_fps)
+                video_crop_frame = int(round(q.crop_frame * (fps / max(1e-6, ann_fps))))
+                frame = _read_frame_at(clip_path, video_crop_frame)
+                skip_reason: str | None = None
+                crop = None
+                if frame is None:
+                    skip_reason = "missing_crop_frame"
+                else:
+                    f_h, f_w = frame.shape[:2]
+                    x1 = max(0, int(round(q.crop_box.x1)))
+                    y1 = max(0, int(round(q.crop_box.y1)))
+                    x2 = min(f_w, int(round(q.crop_box.x2)))
+                    y2 = min(f_h, int(round(q.crop_box.y2)))
+                    if x2 <= x1 or y2 <= y1:
+                        skip_reason = "degenerate_crop_box"
+                    else:
+                        crop = frame[y1:y2, x1:x2]
+
+                if skip_reason is not None or crop is None:
+                    failed = score_vq2d_prediction(
+                        pred_bbox=None,
+                        pred_time=None,
+                        response_track=q.response_track,
+                        fps=ann_fps,
+                        scale_x=scale,
+                        scale_y=scale,
+                    )
+                    entry_fail: dict[str, Any] = {
+                        "clip_uid": clip_uid,
+                        "query_id": q.query_id,
+                        "object_title": q.object_title,
+                        "query_time_s": round(query_time, 2),
+                        "pred_time_s": None,
+                        "confidence": 0.0,
+                        "score_z": 0.0,
+                        "evidence_kb": 0.0,
+                        "stage12_elapsed_s": 0.0,
+                        "track_elapsed_s": 0.0,
+                        "elapsed_s": 0.0,
+                        "ingest_s": round(ingest_s, 2),
+                        "cache_hit": cache_hit,
+                        "skipped_reason": skip_reason,
+                        **failed,
+                    }
+                    if expand_track:
+                        entry_fail["accessed_frames"] = 0
+                        entry_fail["total_frames"] = int(max(1, q.query_frame + 1))
+                        entry_fail["pred_track"] = []
+                        entry_fail["gt_track"] = [
+                            {"fno": int(fn), "x1": bx.x1, "y1": bx.y1, "x2": bx.x2, "y2": bx.y2}
+                            for fn, bx in q.response_track
+                        ]
+                        entry_fail["vc"] = {
+                            "fno": int(q.crop_frame),
+                            "x1": q.crop_box.x1,
+                            "y1": q.crop_box.y1,
+                            "x2": q.crop_box.x2,
+                            "y2": q.crop_box.y2,
+                        }
+                    results.append(entry_fail)
+                    continue
+
+                ans = engine.query_visual(
+                    crop,
+                    candidate_frames=candidate_frames,
+                    prefer_latest=True,
+                    at_time=query_time,
+                    max_timestamp=query_time,
+                    min_similarity=min_similarity,
+                )
+                best = ans.best
+                metrics = score_vq2d_prediction(
+                    pred_bbox=best.bbox if best else None,
+                    pred_time=best.timestamp if best else None,
+                    response_track=q.response_track,
+                    fps=ann_fps,
+                    scale_x=scale,
+                    scale_y=scale,
+                )
+                stage12_s = float(ans.elapsed_s)
+                track_s = 0.0
+                entry: dict[str, Any] = {
                     "clip_uid": clip_uid,
                     "query_id": q.query_id,
                     "object_title": q.object_title,
                     "query_time_s": round(query_time, 2),
                     "pred_time_s": round(best.timestamp, 2) if best else None,
                     "confidence": round(best.confidence, 4) if best else 0.0,
+                    "score_z": round(float(ans.stats.get("score_z", best.confidence if best else 0.0)), 4),
                     "evidence_kb": round(ans.evidence_bytes / 1024.0, 2),
-                    "elapsed_s": round(ans.elapsed_s, 3),
+                    "stage12_elapsed_s": round(stage12_s, 3),
+                    "track_elapsed_s": 0.0,
+                    "elapsed_s": round(stage12_s, 3),
                     "ingest_s": round(ingest_s, 2),
+                    "cache_hit": cache_hit,
                     **metrics,
                 }
-            )
+                if expand_track:
+                    if best is not None:
+                        t_trk = time.perf_counter()
+                        pred_track_boxes, track_reads = engine.expand_visual_track(
+                            crop,
+                            best.timestamp,
+                            best.bbox,
+                            best.confidence,
+                            max_timestamp=query_time,
+                            ann_fps=ann_fps,
+                            video_fps=fps,
+                            scale=scale,
+                        )
+                        track_s = time.perf_counter() - t_trk
+                    else:
+                        pred_track_boxes, track_reads = [], 0
+                    inv_scale = 1.0 / max(1e-6, scale)
+                    entry["track_elapsed_s"] = round(track_s, 3)
+                    entry["elapsed_s"] = round(stage12_s + track_s, 3)
+                    entry["accessed_frames"] = int(ans.stats.get("accessed_frames", 0)) + track_reads
+                    entry["total_frames"] = int(max(1, q.query_frame + 1))
+                    entry["pred_track"] = [
+                        {
+                            "fno": int(fn),
+                            "x1": round(bx.x1 * inv_scale, 2),
+                            "y1": round(bx.y1 * inv_scale, 2),
+                            "x2": round(bx.x2 * inv_scale, 2),
+                            "y2": round(bx.y2 * inv_scale, 2),
+                        }
+                        for fn, bx in pred_track_boxes
+                    ]
+                    entry["gt_track"] = [
+                        {"fno": int(fn), "x1": bx.x1, "y1": bx.y1, "x2": bx.x2, "y2": bx.y2}
+                        for fn, bx in q.response_track
+                    ]
+                    entry["vc"] = {
+                        "fno": int(q.crop_frame),
+                        "x1": q.crop_box.x1,
+                        "y1": q.crop_box.y1,
+                        "x2": q.crop_box.x2,
+                        "y2": q.crop_box.y2,
+                    }
+                results.append(entry)
+        finally:
+            engine.close()
 
     embedder.close()
     n = max(1, len(results))
@@ -300,6 +441,8 @@ def evaluate_vq2d(
         "temporal_hit": round(sum(1 for r in results if r["temporal_hit"]) / n, 4),
         "mean_spatial_iou": round(sum(r["spatial_iou"] for r in results) / n, 4),
         "mean_t_iou": round(sum(r.get("t_iou", 0.0) for r in results) / n, 4),
+        "mean_stage12_latency_s": round(sum(r.get("stage12_elapsed_s", r["elapsed_s"]) for r in results) / n, 3),
+        "mean_track_latency_s": round(sum(r.get("track_elapsed_s", 0.0) for r in results) / n, 3),
         "mean_latency_s": round(sum(r["elapsed_s"] for r in results) / n, 3),
         "mean_evidence_kb": round(sum(r["evidence_kb"] for r in results) / n, 2),
         "results": results,
@@ -312,8 +455,10 @@ def main() -> None:
     parser.add_argument("--clips-dir", type=Path, required=True)
     parser.add_argument("--store-dir", type=Path, default=Path("runs/vq2d/stores"))
     parser.add_argument("--max-queries", type=int, default=None)
-    parser.add_argument("--candidate-frames", type=int, default=8)
+    parser.add_argument("--candidate-frames", type=int, default=16)
     parser.add_argument("--min-similarity", type=float, default=0.20)
+    parser.add_argument("--visual-matcher", type=str, default="auto", choices=["auto", "dinov2", "clip"])
+    parser.add_argument("--expand-track", action="store_true")
     parser.add_argument("--out", type=Path, default=Path("runs/vq2d/report.json"))
     args = parser.parse_args()
 
@@ -324,6 +469,8 @@ def main() -> None:
         store_dir=args.store_dir,
         candidate_frames=args.candidate_frames,
         min_similarity=args.min_similarity,
+        visual_matcher=args.visual_matcher,
+        expand_track=args.expand_track,
     )
     args.out.parent.mkdir(parents=True, exist_ok=True)
     args.out.write_text(json.dumps(report, indent=2), encoding="utf-8")

@@ -49,6 +49,7 @@ perception = [
     "open-clip-torch>=2.26",
     "torch>=2.2",
     "torchvision>=0.17",
+    "timm>=0.9",
     "pillow>=10.0",
 ]
 # Optional ADE20K surface segmentation for wall/floor support relations.

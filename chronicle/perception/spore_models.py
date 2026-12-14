@@ -352,6 +352,14 @@ class SporeConfig:
     propagate_similarity: float = 0.93
     propagate_max_gap: float = 20.0
     propagate_confidence: float = 0.72
+    # Visual-crop localizer (Ego4D-VQ2D).  "auto" uses DINOv2 dense patch
+    # matching when timm is available with a real embedder, falling back to
+    # sliding-window CLIP/stub crops otherwise.
+    visual_matcher: str = "auto"  # auto | dinov2 | clip
+    visual_dino_model: str = "vit_small_patch14_dinov2.lvd142m"
+    visual_candidate_frames: int = 16
+    visual_heatmap_thresh: float = 0.78
+    visual_latest_margin: float = 0.03
 
 
 @dataclass(slots=True)

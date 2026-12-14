@@ -24,7 +24,6 @@ from typing import Any
 
 import cv2
 import numpy as np
-import torch
 
 ROOT = Path(__file__).resolve().parents[1]
 for path in (str(ROOT), str(ROOT / "scripts")):
@@ -658,8 +657,13 @@ def main() -> None:
             )
 
     gc.collect()
-    if torch.cuda.is_available():
-        torch.cuda.empty_cache()
+    try:
+        import torch
+
+        if torch.cuda.is_available():
+            torch.cuda.empty_cache()
+    except ImportError:
+        pass
 
     vlm = OllamaVLM(model=args.model)
     vlm._unload()
