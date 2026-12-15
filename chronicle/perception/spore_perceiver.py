@@ -39,8 +39,8 @@ from chronicle.perception.spore_utils import (
     _center_prior,
     _coverage_top,
     _gray,
-    _hsv_descriptor,
-    _mean_box,
+    _hsv_descriptor_from_hsv,
+    _integral_mean_box,
     _nms,
     _norm_percentile,
     _resize_max_width,
@@ -103,11 +103,13 @@ class SporePerceiver:
         self.stats = SporeStats()
         self._previous_gray: np.ndarray | None = None
         self._last_keyframe_t = -1e9
+        self._last_capsule_t = -1e9
         self._last_interaction_t = -1e9
         self._last_scene_t = -1e9
         self._last_compact_t = -1e9
         self._open_actions: dict[str, _OpenAction] = {}
         self._frame_size = (640, 480)
+        self._center_cache: tuple[tuple[int, int, float], np.ndarray] | None = None
 
     # -- lifecycle ---------------------------------------------------------
 
@@ -151,22 +153,26 @@ class SporePerceiver:
         stream = VideoSource(source, fps_override=fps_override)
         fps = float(stream.fps or 0.0)
         stride = max(1, int(round(fps / max(0.1, self.config.sample_fps)))) if fps else 1
-        for frame_index, (frame, timestamp, _) in enumerate(stream):
-            self.stats.frames_decoded += 1
-            if max_frames is not None and self.stats.frames_decoded > max_frames:
-                break
-            if frame_index % stride:
-                continue
-            if os.environ.get("SPORE_PROGRESS") and self.stats.frames_decoded % 200 == 0:
-                print(
-                    f"[spore] decoded={self.stats.frames_decoded}"
-                    f" sampled={self.stats.frames_sampled}"
-                    f" keyframes={self.stats.keyframes}"
-                    f" capsules={len(self.store.capsules)}"
-                    f" t={float(timestamp):.1f}s",
-                    flush=True,
-                )
-            self._consume_frame(frame, float(timestamp), frame_index)
+        stream._stride = stride
+        try:
+            for frame, timestamp, raw_index in stream:
+                if max_frames is not None and raw_index >= max_frames:
+                    break
+                if raw_index % stride:
+                    continue
+                self.stats.frames_decoded = raw_index + 1
+                if os.environ.get("SPORE_PROGRESS") and self.stats.frames_decoded % 200 == 0:
+                    print(
+                        f"[spore] decoded={self.stats.frames_decoded}"
+                        f" sampled={self.stats.frames_sampled}"
+                        f" keyframes={self.stats.keyframes}"
+                        f" capsules={len(self.store.capsules)}"
+                        f" t={float(timestamp):.1f}s",
+                        flush=True,
+                    )
+                self._consume_frame(frame, float(timestamp), raw_index)
+        finally:
+            stream.close()
         self._close_all_actions()
         self.store.consolidate_actions(self.config.action_merge_gap)
         # Compaction is a batch cleanup, not a per-frame operation.  Running
@@ -211,21 +217,11 @@ class SporePerceiver:
 
     def _grid_boxes(
         self,
-        detail: np.ndarray,
-        saturation: np.ndarray,
-        center: np.ndarray,
+        saliency: np.ndarray,
         bounds: tuple[int, int],
     ) -> list[BBox]:
-        """One tight box per grid cell around its most object-like blob.
-
-        Saliency peaks alone are biased towards the single most textured
-        region (a window, a bright label).  A grid pass guarantees that every
-        part of the frame is *considered*, which is what makes a handful of
-        patches per keyframe cover a cluttered table.
-        """
+        """One tight box per grid cell around its most object-like blob."""
         width, height = bounds
-        detail_norm = np.clip(detail / _norm_percentile(detail), 0.0, 2.0) / 2.0
-        saliency = (0.65 * detail_norm + 0.35 * saturation) * (0.55 + 0.45 * center)
         cell = max(24, int(self.config.grid_cell))
         boxes: list[BBox] = []
         for y0 in range(0, height, cell):
@@ -251,18 +247,19 @@ class SporePerceiver:
                 boxes.append(box)
         return boxes
 
-    def _region_boxes(self, detail: np.ndarray, bounds: tuple[int, int]) -> list[BBox]:
-        """Tight boxes around compact high-detail blobs.
-
-        Saliency peaks find *where* to look but their scale is arbitrary.  A
-        high-percentile edge map, closed into blobs, gives one box per compact
-        object-like region and covers static objects that never move.
-        """
+    def _region_boxes(
+        self, detail: np.ndarray, bounds: tuple[int, int], *, threshold: float | None = None
+    ) -> list[BBox]:
+        """Tight boxes around compact high-detail blobs."""
         width, height = bounds
         if detail.size == 0:
             return []
-        threshold = float(np.percentile(detail, self.config.region_percentile))
-        mask = (detail >= threshold).astype(np.uint8)
+        thresh = (
+            float(threshold)
+            if threshold is not None
+            else float(np.percentile(detail[::2, ::2], self.config.region_percentile))
+        )
+        mask = (detail >= thresh).astype(np.uint8)
         kernel = cv2.getStructuringElement(
             cv2.MORPH_ELLIPSE, (self.config.region_kernel, self.config.region_kernel)
         )
@@ -397,6 +394,9 @@ class SporePerceiver:
                         ),
                         max_frames=self.config.context_max_frames,
                     )
+        if timestamp - self._last_capsule_t < float(self.config.capsule_min_gap):
+            return
+        self._last_capsule_t = timestamp
         candidates = self._proposals(frame, gray, residual, hands)
         self.stats.patches_considered += len(candidates)
         if not candidates:
@@ -451,6 +451,11 @@ class SporePerceiver:
                 if retained:
                     self.stats.views_retained += 1
             self._update_descriptor(capsule, candidate.descriptor)
+        if (
+            self.config.max_capsules > 0
+            and len(self.store.capsules) > self.config.max_capsules + 80
+        ):
+            self.store.evict_to(self.config.max_capsules)
 
     def _proposals(
         self,
@@ -462,9 +467,20 @@ class SporePerceiver:
         height, width = gray.shape[:2]
         bounds = (width, height)
         detail = self._detail_map(gray)
-        saturation = cv2.cvtColor(frame, cv2.COLOR_BGR2HSV)[:, :, 1].astype(np.float32) / 255.0
-        detail_scale = _norm_percentile(detail)
-        center = _center_prior(width, height, self.config.center_prior_y)
+        hsv_full = cv2.cvtColor(frame, cv2.COLOR_BGR2HSV)
+        saturation = hsv_full[:, :, 1].astype(np.float32) / 255.0
+        detail_scale = _norm_percentile(detail[::2, ::2])
+        detail_norm = np.clip(detail / detail_scale, 0.0, 2.0) / 2.0
+        cache_key = (width, height, float(self.config.center_prior_y))
+        if self._center_cache is not None and self._center_cache[0] == cache_key:
+            center = self._center_cache[1]
+        else:
+            center = _center_prior(width, height, self.config.center_prior_y)
+            self._center_cache = (cache_key, center)
+        saliency = (0.65 * detail_norm + 0.35 * saturation) * (0.55 + 0.45 * center)
+        detail_int = cv2.integral(detail)
+        sat_int = cv2.integral(saturation)
+        res_int = cv2.integral(residual) if residual is not None else None
         boxes: list[tuple[BBox, str]] = []
 
         if self.config.use_hands:
@@ -495,15 +511,20 @@ class SporePerceiver:
                 boxes.append((box, "motion"))
 
         if self.config.use_saliency:
-            for box in self._saliency_boxes(gray, detail, saturation, center, bounds):
+            for box in self._saliency_boxes(saliency, bounds):
                 boxes.append((box, "saliency"))
 
         if self.config.use_regions:
-            for box in self._region_boxes(detail, bounds):
+            reg_thresh = (
+                detail_scale
+                if abs(self.config.region_percentile - 95.0) < 1e-6
+                else None
+            )
+            for box in self._region_boxes(detail, bounds, threshold=reg_thresh):
                 boxes.append((box, "region"))
 
         if self.config.use_grid:
-            for box in self._grid_boxes(detail, saturation, center, bounds):
+            for box in self._grid_boxes(saliency, bounds):
                 boxes.append((box, "grid"))
 
         candidates: list[_Candidate] = []
@@ -511,10 +532,10 @@ class SporePerceiver:
             box = box.clipped(width, height)
             if box.width < self.config.min_patch_px or box.height < self.config.min_patch_px:
                 continue
-            detail_value = _mean_box(detail, box) / detail_scale
-            saturation_value = _mean_box(saturation, box)
+            detail_value = _integral_mean_box(detail_int, bounds, box) / detail_scale
+            saturation_value = _integral_mean_box(sat_int, bounds, box)
             motion_value = (
-                _mean_box(residual, box) / 255.0 if residual is not None else 0.0
+                _integral_mean_box(res_int, bounds, box) / 255.0 if res_int is not None else 0.0
             )
             hand_value = _box_hand_overlap(box, hands)
             cx, cy = box.centroid
@@ -544,11 +565,13 @@ class SporePerceiver:
                 hand_overlap=float(hand_value),
                 motion=float(motion_value),
                 saturation=float(saturation_value),
-                descriptor=_hsv_descriptor(self._crop(frame, box)),
             )
             candidates.append(candidate)
 
         candidates = _nms(candidates, self.config.proposal_nms_iou)[: self.config.candidate_limit]
+        for candidate in candidates:
+            x1, y1, x2, y2 = candidate.bbox.clipped(width, height).int_xyxy
+            candidate.descriptor = _hsv_descriptor_from_hsv(hsv_full[y1:y2, x1:x2])
         self._annotate_novelty(candidates)
         # Novelty is a tie-breaker, not a reason to ignore contact.
         candidates.sort(key=lambda item: item.score + 0.10 * item.novelty, reverse=True)
@@ -576,15 +599,10 @@ class SporePerceiver:
 
     def _saliency_boxes(
         self,
-        gray: np.ndarray,
-        detail: np.ndarray,
-        saturation: np.ndarray,
-        center: np.ndarray,
+        saliency: np.ndarray,
         bounds: tuple[int, int],
     ) -> list[BBox]:
         width, height = bounds
-        detail_norm = np.clip(detail / _norm_percentile(detail), 0.0, 2.0) / 2.0
-        saliency = (0.65 * detail_norm + 0.35 * saturation) * (0.55 + 0.45 * center)
         saliency = cv2.GaussianBlur(saliency.astype(np.float32), (5, 5), 0)
         peak_radius = max(6, int(round(min(width, height) * 0.07)))
         work = saliency.copy()

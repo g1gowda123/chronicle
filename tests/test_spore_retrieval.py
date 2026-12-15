@@ -159,3 +159,34 @@ def test_query_visual_localises_latest_matching_crop() -> None:
     assert answer.best.timestamp == 15.0
     assert answer.best.bbox.iou(BBox(120, 70, 170, 120)) >= 0.5
     assert engine.detector_calls == 0
+
+
+def test_retrieve_contexts_z_fusion_multi_scene_and_causal() -> None:
+    embedder = _StubEmbedder()
+    store = CapsuleStore()
+    red = np.zeros((120, 160, 3), dtype=np.uint8)
+    red[:, :, 2] = 240
+    green = np.zeros((120, 160, 3), dtype=np.uint8)
+    green[:, :, 1] = 240
+    blue = np.zeros((120, 160, 3), dtype=np.uint8)
+    blue[:, :, 0] = 240
+
+    # Seven background/event frames (>=6 triggers z-normalized dual-channel fusion).
+    for idx in range(7):
+        ts = float(idx * 20)
+        img = red if idx == 2 else (blue if idx == 6 else green)
+        store.contexts.append(ContextFrame(timestamp=ts, frame_index=idx * 10, image_jpeg=_encode_jpg(img)))
+        store.scenes.append(SceneCapsule(timestamp=ts, frame_index=idx * 10, score=0.5, embedding=embedder.embed_image(img)))
+
+    engine = SporeQueryEngine(
+        store,
+        SporeConfig(late_binding=False),
+        PerceptionConfig(),
+        embedder=embedder,  # type: ignore[arg-type]
+    )
+    res_red = engine.retrieve_contexts("Where is the red cup?", top_k=2)
+    assert res_red and res_red[0].context.timestamp == 40.0
+
+    # Strictly causal: max_timestamp=50s never retrieves the t=120s blue frame even on a blue query.
+    res_causal = engine.retrieve_contexts("Where is the blue book?", top_k=3, max_timestamp=50.0)
+    assert res_causal and all(item.context.timestamp <= 50.0 for item in res_causal)

@@ -123,6 +123,7 @@ class SporeConfig:
     change_threshold: float = 0.035
     keyframe_max_gap: float = 1.2
     keyframe_min_gap: float = 0.20
+    capsule_min_gap: float = 0.0
     hand_keyframe: bool = True
     hand_min_area: float = 0.004
     pan_end_keyframe: bool = True

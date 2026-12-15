@@ -63,12 +63,13 @@ def _warp_to_current(
     )
 
 
-def _hsv_descriptor(image: np.ndarray, bins: tuple[int, int, int] = (8, 4, 4)) -> np.ndarray:
-    if image is None or image.size == 0:
+def _hsv_descriptor_from_hsv(
+    hsv_crop: np.ndarray, bins: tuple[int, int, int] = (8, 4, 4)
+) -> np.ndarray:
+    if hsv_crop is None or hsv_crop.size == 0:
         return np.zeros(int(np.prod(bins)), dtype=np.float32)
-    hsv = cv2.cvtColor(image, cv2.COLOR_BGR2HSV)
     histogram = cv2.calcHist(
-        [hsv],
+        [hsv_crop],
         [0, 1, 2],
         None,
         list(bins),
@@ -78,6 +79,12 @@ def _hsv_descriptor(image: np.ndarray, bins: tuple[int, int, int] = (8, 4, 4)) -
     if norm > 0:
         histogram /= norm
     return histogram.astype(np.float32)
+
+
+def _hsv_descriptor(image: np.ndarray, bins: tuple[int, int, int] = (8, 4, 4)) -> np.ndarray:
+    if image is None or image.size == 0:
+        return np.zeros(int(np.prod(bins)), dtype=np.float32)
+    return _hsv_descriptor_from_hsv(cv2.cvtColor(image, cv2.COLOR_BGR2HSV), bins=bins)
 
 
 
@@ -220,6 +227,16 @@ def _mean_box(values: np.ndarray, bbox: BBox) -> float:
     if x2 <= x1 or y2 <= y1:
         return 0.0
     return float(np.mean(values[y1:y2, x1:x2]))
+
+
+def _integral_mean_box(integral: np.ndarray, bounds: tuple[int, int], bbox: BBox) -> float:
+    width, height = bounds
+    x1, y1, x2, y2 = bbox.clipped(width, height).int_xyxy
+    area = (x2 - x1) * (y2 - y1)
+    if area <= 0:
+        return 0.0
+    total = float(integral[y2, x2] - integral[y1, x2] - integral[y2, x1] + integral[y1, x1])
+    return total / float(area)
 
 
 def _box_hand_overlap(box: BBox, hands: Sequence[HandObservation]) -> float:

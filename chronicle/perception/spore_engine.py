@@ -3276,70 +3276,167 @@ class SporeQueryEngine:
             if reason not in entry.reasons:
                 entry.reasons.append(reason)
 
-        if resolved and self.store.capsules:
-            term_vectors = [self._embed_text(term) for term in resolved]
-            cap_budget = budget or max(self.config.query_capsules, top_k * 3)
-            for _cap_score, capsule in self._route_scored(
-                term_vectors,
-                budget=cap_budget,
-                at_time=at_time,
-                use_end_prior=at_time is not None,
-            ):
-                for view in capsule.best_views:
-                    if max_timestamp is not None and view.timestamp > max_timestamp:
-                        continue
-                    context = self.store.context_at(
-                        view.timestamp, max_gap=self.config.context_max_gap
-                    )
-                    view_sim = max(
-                        (_cosine(vec, view.embedding) for vec in term_vectors if vec is not None),
-                        default=0.0,
-                    )
-                    time_bonus = (
-                        0.20 * math.exp(-abs(view.timestamp - at_time) / 3.0)
-                        if at_time is not None
-                        else 0.0
-                    )
-                    contact_bonus = 0.04 if (action_focused and capsule.contact_windows) else 0.0
-                    score = float(view_sim) + 0.03 * float(view.score) + time_bonus + contact_bonus
-                    _add_candidate(
-                        context,
-                        score,
-                        capsule_id=capsule.capsule_id,
-                        reason=f"capsule:{capsule.capsule_id}",
-                    )
-
-        if self.store.scenes:
-            scene_vectors: list[np.ndarray] = []
-            for term in resolved:
-                vec = self._scene_text_vector(term)
-                if vec is not None:
-                    scene_vectors.append(vec)
+        elig_scenes = [
+            scene
+            for scene in self.store.scenes
+            if scene.embedding is not None
+            and (max_timestamp is None or scene.timestamp <= max_timestamp)
+        ]
+        elig_ctxs = [
+            ctx
+            for ctx in self.store.contexts
+            if ctx.image_jpeg and (max_timestamp is None or ctx.timestamp <= max_timestamp)
+        ]
+        if len(elig_scenes) >= 6 and at_time is None:
+            ctx_by_fidx = {ctx.frame_index: ctx for ctx in elig_ctxs}
+            span = (
+                (elig_ctxs[-1].timestamp - elig_ctxs[0].timestamp)
+                if len(elig_ctxs) >= 2
+                else 0.0
+            )
+            eff_gap = (
+                max(min_gap_s, min(6.0, span / (max(1, top_k) * 14.0)))
+                if span > 90.0 and top_k >= 3
+                else min_gap_s
+            )
             cleaned_q = question.strip()
-            if cleaned_q:
-                q_vec = self._embed_text(cleaned_q)
+            q_vec = self._embed_text(cleaned_q) if cleaned_q else None
+            term_vecs = [v for t in resolved if (v := self._embed_text(t)) is not None]
+
+            def _norm_vec(v: np.ndarray) -> np.ndarray:
+                arr = np.asarray(v, dtype=np.float32).reshape(-1)
+                nrm = float(np.linalg.norm(arr))
+                return arr / nrm if nrm > 1e-8 else arr
+
+            def _add_z(ctx: ContextFrame | None, delta: float, reason: str, cid: str | None = None) -> None:
+                if ctx is None or not ctx.image_jpeg:
+                    return
+                entry = candidates.get(ctx.frame_index)
+                if entry is None:
+                    candidates[ctx.frame_index] = RetrievedContext(
+                        context=ctx,
+                        score=float(delta),
+                        capsule_ids=[cid] if cid else [],
+                        reasons=[reason],
+                        evidence_bytes=len(ctx.image_jpeg),
+                    )
+                else:
+                    entry.score += float(delta)
+                    if cid and cid not in entry.capsule_ids:
+                        entry.capsule_ids.append(cid)
+                    if reason not in entry.reasons:
+                        entry.reasons.append(reason)
+
+            sc_pairs = [
+                (s, c)
+                for s in elig_scenes
+                if (c := self.store.context_at(s.timestamp, max_gap=self.config.context_max_gap)) is not None
+                and c.image_jpeg
+                and (max_timestamp is None or c.timestamp <= max_timestamp)
+            ]
+            if sc_pairs and (q_vec is not None or term_vecs):
+                sc_mat = np.stack([_norm_vec(s.embedding) for s, _ in sc_pairs])
                 if q_vec is not None:
-                    scene_vectors.append(q_vec)
-            for s_vec in scene_vectors:
-                for scene in self.store.scenes:
-                    if scene.embedding is None:
-                        continue
-                    if max_timestamp is not None and scene.timestamp > max_timestamp:
-                        continue
-                    sim = _cosine(s_vec, scene.embedding)
-                    time_bonus = (
-                        0.20 * math.exp(-abs(scene.timestamp - at_time) / 3.0)
-                        if at_time is not None
-                        else 0.0
+                    sims = sc_mat @ _norm_vec(q_vec)
+                    z_q = (sims - sims.mean()) / max(0.012, float(sims.std()))
+                    for idx, (_, ctx) in enumerate(sc_pairs):
+                        _add_z(ctx, float(z_q[idx]), "scene_q_z")
+                if term_vecs:
+                    t_mat = np.stack([_norm_vec(tv) for tv in term_vecs])
+                    tsims = sc_mat @ t_mat.T
+                    tz = (tsims - tsims.mean(axis=0, keepdims=True)) / np.maximum(
+                        0.012, tsims.std(axis=0, keepdims=True)
                     )
-                    context = self.store.context_at(
-                        scene.timestamp, max_gap=self.config.context_max_gap
+                    tbest = tz.max(axis=1)
+                    for idx, (_, ctx) in enumerate(sc_pairs):
+                        _add_z(ctx, 0.45 * float(tbest[idx]), "scene_term_z")
+
+            cap_items = [
+                (cap, v)
+                for cap in self.store.capsules.values()
+                for v in cap.best_views
+                if v.embedding is not None
+                and (max_timestamp is None or v.timestamp <= max_timestamp)
+            ]
+            if cap_items and (q_vec is not None or term_vecs):
+                v_mat = np.stack([_norm_vec(v.embedding) for _, v in cap_items])
+                acc_z = np.zeros(len(cap_items), dtype=np.float32)
+                if q_vec is not None:
+                    qs_ = v_mat @ _norm_vec(q_vec)
+                    acc_z += 0.85 * (qs_ - qs_.mean()) / max(0.015, float(qs_.std()))
+                if term_vecs:
+                    t_mat = np.stack([_norm_vec(tv) for tv in term_vecs])
+                    ts_ = v_mat @ t_mat.T
+                    tz_ = (ts_ - ts_.mean(axis=0, keepdims=True)) / np.maximum(
+                        0.015, ts_.std(axis=0, keepdims=True)
                     )
-                    _add_candidate(
-                        context,
-                        float(sim) + time_bonus,
-                        reason="scene_recall",
-                    )
+                    acc_z += 0.65 * tz_.max(axis=1)
+                for idx, (cap, v) in enumerate(cap_items):
+                    ctx = self.store.context_at(v.timestamp, max_gap=self.config.context_max_gap)
+                    if ctx is not None and ctx.frame_index in ctx_by_fidx:
+                        _add_z(ctx, 0.55 * float(acc_z[idx]), f"capsule:{cap.capsule_id}", cap.capsule_id)
+            min_gap_s = eff_gap
+        else:
+            if resolved and self.store.capsules:
+                term_vectors = [self._embed_text(term) for term in resolved]
+                cap_budget = budget or max(self.config.query_capsules, top_k * 3)
+                for _cap_score, capsule in self._route_scored(
+                    term_vectors,
+                    budget=cap_budget,
+                    at_time=at_time,
+                    use_end_prior=at_time is not None,
+                ):
+                    for view in capsule.best_views:
+                        if max_timestamp is not None and view.timestamp > max_timestamp:
+                            continue
+                        context = self.store.context_at(
+                            view.timestamp, max_gap=self.config.context_max_gap
+                        )
+                        view_sim = max(
+                            (_cosine(vec, view.embedding) for vec in term_vectors if vec is not None),
+                            default=0.0,
+                        )
+                        time_bonus = (
+                            0.20 * math.exp(-abs(view.timestamp - at_time) / 3.0)
+                            if at_time is not None
+                            else 0.0
+                        )
+                        contact_bonus = 0.04 if (action_focused and capsule.contact_windows) else 0.0
+                        score = float(view_sim) + 0.03 * float(view.score) + time_bonus + contact_bonus
+                        _add_candidate(
+                            context,
+                            score,
+                            capsule_id=capsule.capsule_id,
+                            reason=f"capsule:{capsule.capsule_id}",
+                        )
+
+            if self.store.scenes:
+                scene_vectors: list[np.ndarray] = []
+                for term in resolved:
+                    vec = self._scene_text_vector(term)
+                    if vec is not None:
+                        scene_vectors.append(vec)
+                cleaned_q = question.strip()
+                if cleaned_q:
+                    q_vec = self._embed_text(cleaned_q)
+                    if q_vec is not None:
+                        scene_vectors.append(q_vec)
+                for s_vec in scene_vectors:
+                    for scene in elig_scenes:
+                        sim = _cosine(s_vec, scene.embedding)
+                        time_bonus = (
+                            0.20 * math.exp(-abs(scene.timestamp - at_time) / 3.0)
+                            if at_time is not None
+                            else 0.0
+                        )
+                        context = self.store.context_at(
+                            scene.timestamp, max_gap=self.config.context_max_gap
+                        )
+                        _add_candidate(
+                            context,
+                            float(sim) + time_bonus,
+                            reason="scene_recall",
+                        )
 
         if not candidates:
             # Uniform fallback over stored contexts when no capsule/scene hit exists.
@@ -3548,28 +3645,24 @@ class SporeQueryEngine:
         if query_crop is None or query_crop.size == 0 or not self.store.contexts:
             answer.elapsed_s = time.perf_counter() - start
             return answer
-        query_vec = self._embed_image(query_crop)
-        if query_vec is None:
-            answer.elapsed_s = time.perf_counter() - start
-            return answer
 
         k_frames = (
             int(candidate_frames)
             if candidate_frames is not None
             else int(self.config.visual_candidate_frames)
         )
-        ranked_contexts = self._route_visual_contexts(
-            query_vec,
-            candidate_frames=k_frames,
-            max_timestamp=max_timestamp,
-        )
-        answer.capsules_considered = sum(len(caps) for _, _, caps in ranked_contexts)
 
         if self._use_dense_visual_matcher():
             matcher = self._get_visual_matcher()
             q_center, q_hsv, q_aspect, topk_k = matcher.encode_query(query_crop)
+            routed_contexts = matcher.route_contexts(
+                self.store.contexts,
+                q_center,
+                candidate_frames=k_frames,
+                max_timestamp=max_timestamp,
+            )
             scored_frames: list[tuple[float, BBox, ContextFrame]] = []
-            for _prior, context, _caps in ranked_contexts:
+            for context in routed_contexts:
                 frame = context.image()
                 if frame is None:
                     continue
@@ -3620,7 +3713,7 @@ class SporeQueryEngine:
                             bbox=best_box,
                             clip_similarity=float(win_sc),
                             views_agree=1,
-                            views_tried=len(ranked_contexts),
+                            views_tried=len(routed_contexts),
                             provenance="visual_dino",
                         )
                     )
@@ -3628,11 +3721,23 @@ class SporeQueryEngine:
             answer.abstained = not answer.bindings
             if answer.bindings:
                 best = answer.bindings[0]
-                answer.answer = f"visual_target at {best.timestamp:.1f}s"
+                answer.answer = f"<visual_query> at {best.timestamp:.1f}s (conf {best.confidence:.2f})"
             else:
-                answer.answer = "not enough evidence"
+                answer.answer = "Not observed in memory."
             answer.elapsed_s = time.perf_counter() - start
             return answer
+
+        query_vec = self._embed_image(query_crop)
+        if query_vec is None:
+            answer.elapsed_s = time.perf_counter() - start
+            return answer
+
+        ranked_contexts = self._route_visual_contexts(
+            query_vec,
+            candidate_frames=k_frames,
+            max_timestamp=max_timestamp,
+        )
+        answer.capsules_considered = sum(len(caps) for _, _, caps in ranked_contexts)
 
         # Fallback: OpenCLIP / stub sliding-window crop matcher
         query_hsv = _hsv_descriptor(query_crop)

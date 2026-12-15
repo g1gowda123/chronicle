@@ -123,6 +123,9 @@ class OpenClipEmbedder(BaseEmbedder):
         self._tokenizer: object | None = None
         self._torch: object | None = None
         self._device = "cpu"
+        self._fast_prep_spec: tuple[int, tuple[float, float, float], tuple[float, float, float]] | None = None
+        self._mean_t: object | None = None
+        self._std_t: object | None = None
         self._lock = threading.Lock()
 
     def load(self) -> None:
@@ -154,25 +157,116 @@ class OpenClipEmbedder(BaseEmbedder):
             self._preprocess = preprocess
             self._tokenizer = open_clip.get_tokenizer(self.config.model)
             self._torch = torch
+            self._init_fast_prep(preprocess, torch)
+
+    def _init_fast_prep(self, preprocess: object, torch: object) -> None:
+        """Extract standard Resize+CenterCrop+Normalize params to bypass PIL overhead."""
+        self._fast_prep_spec = None
+        self._mean_t = None
+        self._std_t = None
+        transforms = getattr(preprocess, "transforms", None)
+        if not transforms:
+            return
+        size: int | None = None
+        mean: tuple[float, float, float] | None = None
+        std: tuple[float, float, float] | None = None
+        for t in transforms:
+            cname = type(t).__name__
+            if cname == "Resize":
+                s = getattr(t, "size", None)
+                if isinstance(s, int):
+                    size = s
+            elif cname == "CenterCrop":
+                s = getattr(t, "size", None)
+                if isinstance(s, (tuple, list)) and len(s) == 2 and s[0] == s[1]:
+                    size = int(s[0])
+                elif isinstance(s, int):
+                    size = s
+            elif cname == "Normalize":
+                m = tuple(float(v) for v in t.mean)
+                sd = tuple(float(v) for v in t.std)
+                if len(m) == 3 and len(sd) == 3:
+                    mean, std = m, sd
+            elif cname not in {"_convert_to_rgb", "MaybeConvertMode", "ToTensor", "MaybeToTensor"}:
+                # Callable lambda (_convert_to_rgb) is safe; unknown geometric transforms fall back
+                if not callable(t):
+                    return
+        if size is not None and mean is not None and std is not None:
+            self._fast_prep_spec = (size, mean, std)
+            self._mean_t = torch.tensor(mean, device=self._device, dtype=torch.float32).view(1, 3, 1, 1)
+            self._std_t = torch.tensor(std, device=self._device, dtype=torch.float32).view(1, 3, 1, 1)
 
     @property
     def is_loaded(self) -> bool:
         return self._model is not None
 
-    def _embed_arrays(self, images: list[np.ndarray]) -> np.ndarray:
+    def _preprocess_batch(self, images: list[np.ndarray]):
+        assert self._torch is not None and self._preprocess is not None
+        if self._fast_prep_spec is not None and self._mean_t is not None and self._std_t is not None:
+            target = self._fast_prep_spec[0]
+            if str(self._device).startswith("cuda"):
+                import torch.nn.functional as F
+
+                tensors_gpu = []
+                for image in images:
+                    h, w = image.shape[:2]
+                    if h <= w:
+                        nh, nw = target, max(target, int(round(w * (target / max(1, h)))))
+                    else:
+                        nw, nh = target, max(target, int(round(h * (target / max(1, w)))))
+                    t = self._torch.from_numpy(np.ascontiguousarray(image)).to(
+                        self._device, non_blocking=True
+                    )
+                    t = t[:, :, [2, 1, 0]].permute(2, 0, 1).unsqueeze(0).float().div_(255.0)
+                    if nh != h or nw != w:
+                        t = F.interpolate(
+                            t, size=(nh, nw), mode="bicubic", align_corners=False, antialias=True
+                        )
+                    y0 = max(0, (nh - target) // 2)
+                    x0 = max(0, (nw - target) // 2)
+                    tensors_gpu.append(t[:, :, y0 : y0 + target, x0 : x0 + target])
+                x = self._torch.cat(tensors_gpu, dim=0)
+                return (x - self._mean_t) / self._std_t
+
+            resized: list[np.ndarray] = []
+            for image in images:
+                h, w = image.shape[:2]
+                if h <= w:
+                    nh, nw = target, max(target, int(round(w * (target / max(1, h)))))
+                else:
+                    nw, nh = target, max(target, int(round(h * (target / max(1, w)))))
+                interp = cv2.INTER_AREA if (nh < h and nw < w) else cv2.INTER_CUBIC
+                res = image if (h == nh and w == nw) else cv2.resize(image, (nw, nh), interpolation=interp)
+                y0 = max(0, (nh - target) // 2)
+                x0 = max(0, (nw - target) // 2)
+                resized.append(res[y0 : y0 + target, x0 : x0 + target])
+            arr = np.ascontiguousarray(np.stack(resized))
+            x = self._torch.from_numpy(arr).to(self._device, non_blocking=True)
+            x = x[:, :, :, [2, 1, 0]].permute(0, 3, 1, 2).float().div_(255.0)
+            return (x - self._mean_t) / self._std_t
+
         from PIL import Image
 
-        self.load()
-        assert self._torch is not None and self._model is not None and self._preprocess is not None
         tensors = []
         for image in images:
             rgb = cv2.cvtColor(image, cv2.COLOR_BGR2RGB)
             tensors.append(self._preprocess(Image.fromarray(rgb)))
-        if not tensors:
+        return self._torch.stack(tensors).to(self._device)
+
+    def _embed_arrays(self, images: list[np.ndarray]) -> np.ndarray:
+        if not images:
             return np.zeros((0, self.dimension), dtype=np.float32)
-        batch = self._torch.stack(tensors).to(self._device)
+        self.load()
+        assert self._torch is not None and self._model is not None
+        batch = self._preprocess_batch(images)
+        use_fp16 = str(self._device).startswith("cuda")
         with self._lock, self._torch.no_grad():
-            features = self._model.encode_image(batch)
+            if use_fp16:
+                with self._torch.amp.autocast("cuda", dtype=self._torch.float16):
+                    features = self._model.encode_image(batch)
+            else:
+                features = self._model.encode_image(batch)
+            features = features.float()
             features = features / features.norm(dim=-1, keepdim=True)
         return features.detach().cpu().numpy().astype(np.float32)
 
@@ -182,8 +276,61 @@ class OpenClipEmbedder(BaseEmbedder):
         return self._embed_arrays([image])[0]
 
     def embed_crops(self, frame: np.ndarray, boxes: list[BBox]) -> np.ndarray:
+        if not boxes or frame is None or frame.size == 0:
+            return np.zeros((len(boxes), self.dimension), dtype=np.float32)
+        self.load()
+        assert self._torch is not None and self._model is not None
+        if (
+            str(self._device).startswith("cuda")
+            and self._fast_prep_spec is not None
+            and self._mean_t is not None
+            and self._std_t is not None
+        ):
+            import torch.nn.functional as F
+
+            fh, fw = frame.shape[:2]
+            target = self._fast_prep_spec[0]
+            frame_gpu = self._torch.from_numpy(np.ascontiguousarray(frame)).to(
+                self._device, non_blocking=True
+            )
+            frame_rgb = frame_gpu[:, :, [2, 1, 0]].permute(2, 0, 1).unsqueeze(0).float().div_(255.0)
+            tensors_gpu = []
+            positions: list[int] = []
+            for index, bbox in enumerate(boxes):
+                clipped = bbox.clipped(fw, fh)
+                x1, y1, x2, y2 = clipped.int_xyxy
+                if x2 <= x1 or y2 <= y1:
+                    continue
+                crop_t = frame_rgb[:, :, y1:y2, x1:x2]
+                ch, cw = int(y2 - y1), int(x2 - x1)
+                if ch <= cw:
+                    nh, nw = target, max(target, int(round(cw * (target / max(1, ch)))))
+                else:
+                    nw, nh = target, max(target, int(round(ch * (target / max(1, cw)))))
+                if nh != ch or nw != cw:
+                    crop_t = F.interpolate(
+                        crop_t, size=(nh, nw), mode="bicubic", align_corners=False, antialias=True
+                    )
+                y0 = max(0, (nh - target) // 2)
+                x0 = max(0, (nw - target) // 2)
+                tensors_gpu.append(crop_t[:, :, y0 : y0 + target, x0 : x0 + target])
+                positions.append(index)
+            output = np.zeros((len(boxes), self.dimension), dtype=np.float32)
+            if not tensors_gpu:
+                return output
+            batch = (self._torch.cat(tensors_gpu, dim=0) - self._mean_t) / self._std_t
+            with self._lock, self._torch.no_grad(), self._torch.amp.autocast(
+                "cuda", dtype=self._torch.float16
+            ):
+                features = self._model.encode_image(batch).float()
+                features = features / features.norm(dim=-1, keepdim=True)
+            vectors = features.detach().cpu().numpy().astype(np.float32)
+            for position, vector in zip(positions, vectors, strict=False):
+                output[position] = vector
+            return output
+
         images: list[np.ndarray] = []
-        positions: list[int] = []
+        positions = []
         output = np.zeros((len(boxes), self.dimension), dtype=np.float32)
         for index, bbox in enumerate(boxes):
             crop = crop_image(frame, bbox)
@@ -212,6 +359,9 @@ class OpenClipEmbedder(BaseEmbedder):
         self._model = None
         self._preprocess = None
         self._tokenizer = None
+        self._fast_prep_spec = None
+        self._mean_t = None
+        self._std_t = None
 
 
 class EmbeddingService:

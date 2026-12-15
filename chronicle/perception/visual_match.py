@@ -119,9 +119,11 @@ class DenseVisualMatcher:
         self.target_width = target_width
         self.cache_frames = max(0, int(cache_frames))
         self._frame_cache: OrderedDict[int, tuple[Any, int, int, np.ndarray]] = OrderedDict()
+        self._route_cache: dict[int, Any] = {}
 
     def close(self) -> None:
         self._frame_cache.clear()
+        self._route_cache.clear()
         self.model = None  # type: ignore[assignment]
 
     def _preprocess(self, bgr: np.ndarray, hw: tuple[int, int]) -> Any:
@@ -238,6 +240,93 @@ class DenseVisualMatcher:
                 best_score = combined
                 best_box = box
         return best_score, best_box
+
+    def route_contexts(
+        self,
+        contexts: list[Any],
+        q_center: Any,
+        *,
+        candidate_frames: int = 16,
+        max_timestamp: float | None = None,
+        min_gap_s: float = 1.0,
+    ) -> list[Any]:
+        """Rank causally eligible ``ContextFrame``s via cached 224x224 DINOv2 patch similarity."""
+        torch = self._torch
+        eligible = [
+            ctx
+            for ctx in contexts
+            if ctx.image_jpeg and (max_timestamp is None or ctx.timestamp <= max_timestamp)
+        ]
+        if not eligible:
+            return []
+        missing = [ctx for ctx in eligible if ctx.frame_index not in self._route_cache]
+        if missing:
+            n_pre = int(getattr(self.model, "num_prefix_tokens", 1))
+            use_fp16 = str(self.device).startswith("cuda")
+            for start in range(0, len(missing), 64):
+                chunk = missing[start : start + 64]
+                tensors = []
+                valid_chunk = []
+                for ctx in chunk:
+                    img = ctx.image()
+                    if img is None:
+                        continue
+                    valid_chunk.append(ctx)
+                    rgb = cv2.cvtColor(img, cv2.COLOR_BGR2RGB)
+                    t = (
+                        torch.from_numpy(rgb)
+                        .to(device=self.device, dtype=torch.float32)
+                        .permute(2, 0, 1)
+                        .unsqueeze(0)
+                        / 255.0
+                    )
+                    t = torch.nn.functional.interpolate(
+                        t, size=(224, 224), mode="bicubic", align_corners=False, antialias=True
+                    )
+                    tensors.append(t)
+                if not tensors:
+                    continue
+                batch = (torch.cat(tensors, dim=0) - self._mean) / self._std
+                with torch.inference_mode():
+                    if use_fp16:
+                        with torch.amp.autocast("cuda", dtype=torch.float16):
+                            toks = self.model.forward_features(batch)[:, n_pre:, :]
+                    else:
+                        toks = self.model.forward_features(batch)[:, n_pre:, :]
+                    toks = torch.nn.functional.normalize(toks.float(), dim=-1)
+                    if use_fp16:
+                        toks = toks.half()
+                for idx, ctx in enumerate(valid_chunk):
+                    self._route_cache[ctx.frame_index] = toks[idx]
+
+        indexed = [(ctx, self._route_cache[ctx.frame_index]) for ctx in eligible if ctx.frame_index in self._route_cache]
+        if not indexed:
+            return []
+        bank = torch.stack([tok for _, tok in indexed], dim=0).float()  # (M, 256, D)
+        with torch.inference_mode():
+            sim = torch.einsum("qd,mpd->mqp", q_center.float(), bank)
+            scores = sim.max(dim=-1).values.mean(dim=-1).cpu().numpy()
+        order = np.argsort(-scores)
+        k_target = max(1, int(candidate_frames))
+        chosen: list[Any] = []
+        picked_ids: set[int] = set()
+        for pos in order:
+            ctx = indexed[int(pos)][0]
+            if all(abs(ctx.timestamp - prev.timestamp) >= min_gap_s for prev in chosen):
+                chosen.append(ctx)
+                picked_ids.add(ctx.frame_index)
+                if len(chosen) >= k_target:
+                    break
+        if len(chosen) < k_target:
+            for pos in order:
+                ctx = indexed[int(pos)][0]
+                if ctx.frame_index not in picked_ids:
+                    chosen.append(ctx)
+                    picked_ids.add(ctx.frame_index)
+                    if len(chosen) >= k_target:
+                        break
+        chosen.sort(key=lambda item: item.timestamp)
+        return chosen
 
     def expand_track(
         self,

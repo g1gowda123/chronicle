@@ -18,12 +18,14 @@ class VideoSource:
         source: str | Path | int | Iterable[np.ndarray],
         *,
         fps_override: float | None = None,
+        stride: int = 1,
     ) -> None:
         self._capture: cv2.VideoCapture | None = None
         self._iterator: Iterator[np.ndarray] | None = None
         self._path: Path | None = None
         self._camera: int | None = None
         self._fps_override = fps_override
+        self._stride = max(1, int(stride))
         self._default_fps = 30.0
         self.width = 0
         self.height = 0
@@ -78,6 +80,11 @@ class VideoSource:
         metadata_start = time.monotonic()
         while True:
             if self._capture is not None:
+                if self._stride > 1 and self._camera is None and (index % self._stride) != 0:
+                    if not self._capture.grab():
+                        break
+                    index += 1
+                    continue
                 ok, frame = self._capture.read()
                 if not ok or frame is None:
                     break

@@ -228,6 +228,8 @@ def evaluate_nlq(
     top_k: int = 5,
     with_vlm: bool = False,
     vlm_model: str = "qwen2.5vl:3b",
+    vlm_tile_width: int = 256,
+    vlm_tile_height: int = 192,
     embedder_backend: str | None = None,
 ) -> dict[str, Any]:
     perception = PerceptionConfig()
@@ -334,7 +336,11 @@ def evaluate_nlq(
         pass
 
     if with_vlm and vlm_jobs:
-        vlm = OllamaVLM(model=vlm_model)
+        vlm = OllamaVLM(
+            model=vlm_model,
+            tile_width=vlm_tile_width,
+            tile_height=vlm_tile_height,
+        )
         total_jobs = len(vlm_jobs)
         for job_idx, (row_idx, tag, payloads, q) in enumerate(vlm_jobs, 1):
             prompt = (
@@ -397,6 +403,8 @@ def main() -> None:
     parser.add_argument("--max-queries", type=int, default=None)
     parser.add_argument("--with-vlm", action="store_true")
     parser.add_argument("--vlm-model", type=str, default="qwen2.5vl:3b")
+    parser.add_argument("--vlm-tile-width", type=int, default=256)
+    parser.add_argument("--vlm-tile-height", type=int, default=192)
     parser.add_argument("--out", type=Path, default=Path("runs/nlq/report.json"))
     args = parser.parse_args()
 
@@ -408,6 +416,8 @@ def main() -> None:
         top_k=args.top_k,
         with_vlm=args.with_vlm,
         vlm_model=args.vlm_model,
+        vlm_tile_width=args.vlm_tile_width,
+        vlm_tile_height=args.vlm_tile_height,
     )
     args.out.parent.mkdir(parents=True, exist_ok=True)
     args.out.write_text(json.dumps(report, indent=2), encoding="utf-8")
