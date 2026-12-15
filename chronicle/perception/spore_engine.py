@@ -3287,16 +3287,16 @@ class SporeQueryEngine:
             for ctx in self.store.contexts
             if ctx.image_jpeg and (max_timestamp is None or ctx.timestamp <= max_timestamp)
         ]
-        if len(elig_scenes) >= 6 and at_time is None:
+        span = (
+            (elig_ctxs[-1].timestamp - elig_ctxs[0].timestamp)
+            if len(elig_ctxs) >= 2
+            else 0.0
+        )
+        if span > 90.0 and len(elig_scenes) >= 12 and at_time is None:
             ctx_by_fidx = {ctx.frame_index: ctx for ctx in elig_ctxs}
-            span = (
-                (elig_ctxs[-1].timestamp - elig_ctxs[0].timestamp)
-                if len(elig_ctxs) >= 2
-                else 0.0
-            )
             eff_gap = (
                 max(min_gap_s, min(6.0, span / (max(1, top_k) * 14.0)))
-                if span > 90.0 and top_k >= 3
+                if top_k >= 3
                 else min_gap_s
             )
             cleaned_q = question.strip()

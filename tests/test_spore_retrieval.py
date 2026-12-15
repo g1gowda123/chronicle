@@ -171,10 +171,10 @@ def test_retrieve_contexts_z_fusion_multi_scene_and_causal() -> None:
     blue = np.zeros((120, 160, 3), dtype=np.uint8)
     blue[:, :, 0] = 240
 
-    # Seven background/event frames (>=6 triggers z-normalized dual-channel fusion).
-    for idx in range(7):
-        ts = float(idx * 20)
-        img = red if idx == 2 else (blue if idx == 6 else green)
+    # Twelve scenes over 110s (>90s span & >=12 scenes triggers z-normalized dual-channel fusion).
+    for idx in range(12):
+        ts = float(idx * 10)
+        img = red if idx == 4 else (blue if idx == 11 else green)
         store.contexts.append(ContextFrame(timestamp=ts, frame_index=idx * 10, image_jpeg=_encode_jpg(img)))
         store.scenes.append(SceneCapsule(timestamp=ts, frame_index=idx * 10, score=0.5, embedding=embedder.embed_image(img)))
 
@@ -187,6 +187,6 @@ def test_retrieve_contexts_z_fusion_multi_scene_and_causal() -> None:
     res_red = engine.retrieve_contexts("Where is the red cup?", top_k=2)
     assert res_red and res_red[0].context.timestamp == 40.0
 
-    # Strictly causal: max_timestamp=50s never retrieves the t=120s blue frame even on a blue query.
+    # Strictly causal: max_timestamp=50s never retrieves the t=110s blue frame even on a blue query.
     res_causal = engine.retrieve_contexts("Where is the blue book?", top_k=3, max_timestamp=50.0)
     assert res_causal and all(item.context.timestamp <= 50.0 for item in res_causal)
