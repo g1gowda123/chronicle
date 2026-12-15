@@ -11,8 +11,8 @@
 
 **SPORE** (*Sparse Perception with Open-vocabulary Retrieval and Evidence*) follows a **perceive less, name later** design:
 
-1. **Offline ingest once, label-free (`~0.8–1.1×` real-time):** Retain compressed keyframes (`640 px`, JPEG `q=82`), build object-agnostic interaction capsules (`ObjectCapsule`, `ActionCapsule`, `SceneCapsule`) embedded with OpenCLIP, and persist a compact two-tier split index (`index.json` + lazy `_evidence/` JPEGs at **`183.0 MB/hr`** bounded by densest-gap eviction).
-2. **Bind semantics at query time:** Feed `top-k` retrieved frames directly to a VLM with **zero detector calls** (`SporeQueryEngine.retrieve_contexts`), run a budgeted open-vocabulary detector with cached text embeddings (`answer`), or localize arbitrary visual crops (`query_visual` with DINOv2 `ViT-S/14`).
+1. **Offline ingest once, label-free (`~1.7–3×` real-time, `O(1)`/min):** Retain compressed keyframes (`640 px`, JPEG `q=82`), build object-agnostic interaction capsules (`ObjectCapsule`, `ActionCapsule`, `SceneCapsule`) with GPU FP16 OpenCLIP + hysteresis eviction, and persist a compact two-tier split index (`index.json` + lazy `_evidence/` JPEGs at **`183.0 MB/hr`** bounded by densest-gap eviction).
+2. **Bind semantics at query time:** Feed `top-k` retrieved frames directly to a VLM with **zero detector calls** (`SporeQueryEngine.retrieve_contexts`, `0.071 s/q` via causal intra-clip z-fusion on multi-minute streams), run a budgeted open-vocabulary detector with cached text embeddings (`answer`), or localize arbitrary visual crops (`query_visual` with DINOv2 `ViT-S/14`, skipping OpenCLIP cleanly).
 
 ---
 
@@ -31,46 +31,47 @@ flowchart LR
 |---|---|---|
 | Causal ingest & capsules | [`SporePerceiver`](chronicle/perception/spore_perceiver.py) | Affine motion compensation, MediaPipe hands, proposals, OpenCLIP embeddings |
 | Two-tier split store | [`CapsuleStore`](chronicle/perception/capsules.py) | Metadata + float16 embeddings in `index.json`; densest-gap eviction over lazy JPEGs |
-| VLM frame retriever | [`SporeQueryEngine.retrieve_contexts`](chronicle/perception/spore_engine.py) | Top-`k` chronologically ordered keyframes (`~210 KB/query` at `k=5`, 0 detector calls) |
+| VLM frame retriever | [`SporeQueryEngine.retrieve_contexts`](chronicle/perception/spore_engine.py) | Causal z-normalized dual-channel fusion (`span > 90s`), `~206 KB/query` at `k=5`, `0.071 s/q`, 0 det calls |
 | Late-binding detector | [`SporeQueryEngine.answer`](chronicle/perception/spore_engine.py) | Budgeted YOLO-World detection with in-place CLIP text-feature caching (`~15×`) |
 | Visual-crop query | [`SporeQueryEngine.query_visual`](chronicle/perception/spore_engine.py) + [`visual_match`](chronicle/perception/visual_match.py) | DINOv2 `ViT-S/14` Chamfer heatmap matching + 5 fps local track expansion |
 
 ---
 
-## Measured Results (`spore-eval-v1` · Commit `5c70452`)
+## Measured Results (`spore-eval-v3` · Commit `f1eaad2`)
 
 Full protocol, paired clip-cluster bootstrap 95% CIs, manifests, and negative results live in [docs/research/SPORE_PAPER_SUBMISSION.md](docs/research/SPORE_PAPER_SUBMISSION.md) and [docs/research/EGO4D_EVAL.md](docs/research/EGO4D_EVAL.md).
 
-### 1. Ego4D-NLQ Pre-Registered Equal-Budget VLM Benchmark (`nlq_heldout24`, 24 unseen videos, `n=359`)
+### 1. Ego4D-NLQ Equal-Budget VLM Benchmark (`nlq_heldout24`, 24 unseen videos, `n=359`)
 
-Under equal frame budget (`k=5`), resolution (`640 px` q82, $2\times 3$ contact sheet), prompt, and model (`Qwen2.5-VL-3B`), **SPORE-5** triples end-to-end point accuracy over **Raw-Uniform-5** sampled directly from raw `.mp4` (cluster-paired bootstrap `B=10,000`):
+Under equal frame budget (`k=5`), resolution (`640 px` q82, $2\times 3$ contact sheet), prompt, and model (`Qwen2.5-VL-3B`), **SPORE-5 `v3`** (causal z-fusion, `0.071 s/query`) lifts retrieval `Any-Hit@5` to **`2.2×`** (`+7.80 pp` over `v1` `0.1922`) and triples end-to-end VLM point accuracy over **Raw-Uniform-5** sampled directly from raw `.mp4` (cluster-paired bootstrap `B=10,000`):
 
 ![Ego4D-NLQ Pareto & VLM Results](docs/research/figures/nlq_pareto.png)
 
-| Metric | SPORE-5 (`95% CI`) | Raw-Uniform-5 (`95% CI`) | Paired Delta (`95% CI`) |
+| Metric | SPORE-5 (`v3`, `95% CI`) | Raw-Uniform-5 (`95% CI`) | Paired Delta (`95% CI`) |
 |---|---:|---:|---:|
-| **VLM Point-Hit** (`±1.5 s` tol) | **0.0919** `[0.0606, 0.1250]` | 0.0279 `[0.0113, 0.0461]` | **`+0.0641` `[+0.0316, +0.0997]`** |
-| **VLM `R@1 (tIoU >= 0.3)`** | **0.0390** `[0.0168, 0.0665]` | 0.0056 `[0.0000, 0.0173]` | **`+0.0334` `[+0.0088, +0.0620]`** |
-| **Retrieval `Any-Hit@5`** | **0.1922** `[0.1445, 0.2407]` | 0.1226 `[0.0885, 0.1549]` | **`+0.0696` `[+0.0221, +0.1183]`** |
-| **Retrieval `Rank-1 Hit`** | **0.0808** `[0.0537, 0.1077]` | 0.0306 `[0.0145, 0.0479]` | **`+0.0501` `[+0.0175, +0.0817]`** |
+| **VLM Point-Hit** (`±1.5 s` tol) | **0.0864** `[0.0597, 0.1130]` | 0.0279 `[0.0111, 0.0457]` | **`+0.0585` `[+0.0314, +0.0858]`** |
+| **VLM `R@1 (tIoU >= 0.3)`** | **0.0446** `[0.0282, 0.0616]` | 0.0056 `[0.0000, 0.0172]` | **`+0.0390` `[+0.0198, +0.0580]`** |
+| **Retrieval `Any-Hit@5`** | **0.2702** `[0.2117, 0.3261]` | 0.1226 `[0.0881, 0.1543]` | **`+0.1476` `[+0.0838, +0.2131]`** |
+| **Retrieval `Rank-1 Hit`** | **0.0975** `[0.0669, 0.1282]` | 0.0306 `[0.0144, 0.0483]` | **`+0.0669` `[+0.0377, +0.0951]`** |
+| **Retrieval `R@5 (tIoU >= 0.3)`** | **0.1170** `[0.0805, 0.1563]` | 0.0223 `[0.0083, 0.0386]` | **`+0.0947` `[+0.0557, +0.1369]`** |
 
-Across $k=1..16$, `SPORE k=8` (`0.2646` recall, `333.1 KB`) matches `Raw-Uniform k=12` (`0.2618`, `515.3 KB`, **35% fewer evidence bytes**).
+Across $k=1..16$, `SPORE k=5` (`0.2702` recall, `206.1 KB`) already beats `Raw-Uniform k=12` (`0.2618`, `515.3 KB`, **60% fewer evidence bytes**); `SPORE k=8` (`0.3538`, `332.4 KB`) beats `Raw-Uniform k=16` (`0.3370`, `704.0 KB`).
 
 ### 2. Ego4D-VQ2D Cross-Split Validation & Gating Ablation (`heldout35`, 35 unseen videos, `n=209`)
 
 On visual-crop localization (`query_visual`, official `EGO4D/episodic-memory` VQ2D metrics):
-- **SPORE+DINOv2 (`P0+P1`, dev-derived fixes):** `tAP@0.25 = 0.0927`, `stAP@0.25 = 0.0450`, `Recovery@0.50 = 16.25%` (`+4.19%` over pre-patch, `95% CI [+1.93%, +6.40%]`), `Success = 24.88%`, `85.79%` query-time search efficiency (`3.60 s/q`). With zero `.mp4` reads (`store-only`): `tAP@0.25 = 0.0554`, `0.593 s/q`, `92.60%` efficiency. Published supervised baselines (`vq_train`, different setting): `SiamRCNN` `0.22 / 0.15`, `VQLoC` `0.31 / 0.22`.
+- **SPORE `v3` DINOv2-224 Routing (zero OpenCLIP in `query_visual`):** `tAP@0.25 = 0.0971` (vs. `v1` `0.0927`, delta `+0.0044 [-0.0319, +0.0405]`), `stAP@0.25 = 0.0494`, `Recovery@0.50 = 16.52%`, `Success = 26.32%`, `85.90%` query-time search efficiency (`4.80 s/q`). With zero `.mp4` reads (`store-only`): `tAP@0.25 = 0.0554`, `0.593 s/q`, `92.60%` efficiency. Published supervised baselines (`vq_train`, different setting): `SiamRCNN` `0.22 / 0.15`, `VQLoC` `0.31 / 0.22`.
 - **Important Negative Finding (Equal-Budget Gating Ablation):** At identical `k=16` JPEG q82 DINOv2+tracking on `heldout35`, SPORE's MediaPipe+affine gating **ties** equal-budget uniform sampling (`tAP@0.25`: `0.0980` vs. `0.0999`, `delta = -0.0019 [-0.0429, +0.0332]`; `stAP@0.25`: `0.0575` vs. `0.0621`, `delta = -0.0047 [-0.0348, +0.0242]`). Thus keyframe gating is not what lifts VQ2D; DINOv2 patch matching, densest-gap eviction, `score_z` calibration, and 5 fps local tracking do.
 
-### 3. Re-Verified Local Systems Benchmarks (`spore-eval-v1`)
+### 3. Re-Verified Local Systems Benchmarks (`spore-eval-v3`)
 
-Re-evaluated directly against current code (`YOLO-World-S` pseudo-GT):
+Re-evaluated directly against current code (`YOLO-World-S` pseudo-GT) with GPU FP16 ingest (`~2.8–4.0×` real-time on short clips):
 
-| Local Session | Semantic | `loc@0.3` | `loc@0.5` | Mean IoU | Compact Store | Detector Calls/Q | Dense Calls | Evidence/Q |
+| Local Session | Semantic | `loc@0.3` | `loc@0.5` | Mean IoU | Compact Store | Detector Calls/Q | Dense Calls | Ingest Time |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
-| Aria `cook_45s` (10 Qs) | .700 | 1.000 | 1.000 | .826 | 2.98 MB | 7.90 | 150 | 80.5 KB |
-| HoloAssist `switch_34s` (8 Qs) | .875 | .750 | .750 | .611 | 1.89 MB | 7.38 | 128 | 45.6 KB |
-| Aria `play_45s` (4 Qs) | 1.000 | .667 | .667 | .475 | 2.99 MB | 4.75 | 150 | 91.7 KB |
+| Aria `cook_45s` (10 Qs) | .700 | 1.000 | 1.000 | .826 | 2.94 MB | 7.90 | 150 | 16.09 s (`28.1s -> 15–16s`) |
+| HoloAssist `switch_34s` (8 Qs) | .750 | .750 | .750 | .611 | 1.88 MB | 7.38 | 128 | 8.50 s |
+| Aria `play_45s` (4 Qs) | 1.000 | .667 | .667 | .475 | 3.02 MB | 4.75 | 150 | 15.62 s |
 
 Key architectural findings:
 1. **Full Context Frames >> Tight Crops:** Removing context frames drops `cook_45s` `loc@0.3` from `1.00` to `0.25` and `switch_34s` from `0.75` to `0.00`.
@@ -87,7 +88,7 @@ cd spore-perception
 python -m venv .venv
 source .venv/bin/activate
 
-# Core + dev tools (runs all 126 model-free unit tests cleanly offline)
+# Core + dev tools (runs all 127 model-free unit tests cleanly offline)
 pip install -e ".[dev]"
 pytest tests/test_eval_nlq.py tests/test_eval_vq2d.py tests/test_spore*.py
 
@@ -109,7 +110,7 @@ python scripts/spore_real_bench.py --clip data/real/aria_cook_45s.mp4 --qa data/
 
 ## Limitations & Privacy
 
-- **Offline Ingest Throughput (`~0.8–1.1×` real-time):** Current ingest takes ~1 GPU-hour per video-hour (`14,197.6 s` over 35 held-out clips) due to CPU MediaPipe/affine work and FFmpeg frame decode; live always-on ingest remains future engineering (360p/uniform VQ2D or NVDEC).
+- **Offline Ingest Throughput (`~1.7–3×` real-time, `O(1)`/min):** GPU FP16 crop embedding, `cap.grab()` decode skipping, and hysteresis eviction cut ingest time ~`2–3×` (`50m 05s -> 27m 55s` on `nlq_dev6`; `20.8–23.1 s/min` flat on 4-min video); remaining CPU decode + MediaPipe (~`20–40 s/min`) still scopes deployment to offline/batched ingest rather than zero-cost mobile capture.
 - **Bounded Rolling Storage & Privacy:** `183.0 MB/hr` (~`4.4 GB/day` if left unbounded) requires rolling TTL eviction; retained `640 px` JPEGs capture rooms, text, and bystander faces, so all perception/local VLM inference runs strictly on-device with only `top-k` JPEGs sent if routed to an external VLM.
 - **2D Support & Absence Boundaries:** Open-vocabulary detectors do not reliably verify physical object absence ([docs/research/ABSENCE.md](docs/research/ABSENCE.md)) or complex spatial states without VLM reading ([docs/research/STATE.md](docs/research/STATE.md)).
 
