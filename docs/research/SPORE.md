@@ -1,6 +1,6 @@
 # SPORE: Sparse Perception with Open-vocabulary Retrieval and Evidence
 
-> **Historical Iteration Log (Nov 2026).** For current frozen results (`spore-eval-v1`), Ego4D benchmarks, and canonical framing, read [SPORE_PAPER_SUBMISSION.md](SPORE_PAPER_SUBMISSION.md) and [EGO4D_EVAL.md](EGO4D_EVAL.md).
+> **Historical Iteration Log (Nov 2026).** For current frozen results (`spore-eval-v3`), Ego4D benchmarks, and canonical framing, read [SPORE_PAPER_SUBMISSION.md](SPORE_PAPER_SUBMISSION.md) and [EGO4D_EVAL.md](EGO4D_EVAL.md).
 
 Status: research design, branch `research/spore-perception`.
 

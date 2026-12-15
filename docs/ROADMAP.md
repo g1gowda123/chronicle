@@ -1,7 +1,7 @@
 # Roadmap
 
 **Branch:** `research/spore-perception`  
-**Updated:** 2026-12-04
+**Updated:** 2026-12-15 (`spore-eval-v3`)
 
 The immediate goal is to turn SPORE from a promising efficiency result into a
 defensible, general perception layer: independent evidence, transfer across
@@ -11,19 +11,11 @@ domains, and honest negative results.
 
 In priority order:
 
-1. **Paper-grade evidence.** Add a real annotated subset or a second detector so
-   the headline is not purely pseudo-GT. Report variance over seeds.
-2. **Multi-domain transfer.** Extend beyond Cook, Switch and Play without tuning
-   to HoloAssist z210. The four held-out Aria windows are the starting point;
-   verify or fix the scene-box alignment, or add a small human-checked subset.
-   Do not quote the current .061 loc@.30 as accuracy.
-3. **Activity questions.** Synthesize a verb from hand motion and contact, rather
-   than returning only an action-start timestamp.
-4. **Fine-object detection.** Add a stronger detector path for game cards, SD
-   cards, wrist straps and comfort grips, which YOLO-World misses even on hand
-   crops.
-5. **Evidence-byte budget.** Add an explicit budget for long video. The split
-   index fixes LLM readability, but context blobs still scale with duration.
+1. **Modularize `spore_engine.py`:** Split the ~3,800-line query engine into dedicated VLM retrieval, VQ2D localization, and late-binding detection modules, and remove remaining hackathon identifiers (`RoleDEventRecorder`, `test_role_a_*`).
+2. **Real-time ingest (~`1.7–3×` -> `>=5×`):** Replace sequential OpenCV FFmpeg decoding with hardware NVDEC / PyAV keyframe seek, and offer a MediaPipe-free uniform VQ2D ingest preset (`task-594` showed gating is neutral on VQ2D).
+3. **Full Ego4D val & multi-seed NLQ:** Scale from the 50 VQ2D / 30 NLQ splits to full validation splits and test temporal multi-hop prompts beyond single-turn CLIP lookup.
+4. **Rolling TTL & privacy controls:** Enforce bounded 24h rolling retention over `_evidence/` JPEGs (`183.0 MB/hr`).
+5. **Chronicle (`main`) upstreaming:** Sync stable ingest speedups (`F.interpolate` GPU FP16, `cap.grab()`, hysteresis `evict_to`) and `densest-gap` eviction cleanly to `main` without force-pushing `main`.
 
 ## Maintenance
 
@@ -52,6 +44,9 @@ In priority order:
 - Grounded state answers and held-out state replications.
 - Unseen-domain presence/absence calibration probes.
 - Post-hoc Cook QA audit.
+- Pre-registered Ego4D-NLQ (`n=359` held-out) equal-budget VLM benchmark (`3.1×` point-hit, `8.0×` `tIoU>=0.3`, `27.0%` `Any-Hit@5`).
+- Ego4D-VQ2D (`n=209` held-out) DINOv2-224 localization + falsification of hand/affine keyframe gating (`delta -0.0019`).
+- Vectorized GPU FP16 ingest (`~1.7–3×` real-time, `O(1)`/min) + causal z-fusion (`70.6 ms/q`).
 
 ## Guardrails
 

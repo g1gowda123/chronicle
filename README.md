@@ -73,10 +73,18 @@ Re-evaluated directly against current code (`YOLO-World-S` pseudo-GT) with GPU F
 | HoloAssist `switch_34s` (8 Qs) | .750 | .750 | .750 | .611 | 1.88 MB | 7.38 | 128 | 8.50 s |
 | Aria `play_45s` (4 Qs) | 1.000 | .667 | .667 | .475 | 3.02 MB | 4.75 | 150 | 15.62 s |
 
-Key architectural findings:
+Three core architectural findings:
 1. **Full Context Frames >> Tight Crops:** Removing context frames drops `cook_45s` `loc@0.3` from `1.00` to `0.25` and `switch_34s` from `0.75` to `0.00`.
 2. **In-Place Vocabulary Caching (`~15×`):** Updating live `YOLOWorld` text embeddings cuts prompt switching from `~2.1 s` to `0.11–0.14 s`.
 3. **`C2fAttn` Non-Compositionality:** Multi-class prompt concatenation alters visual features in YOLO-World-v2 (`cutting board` hits `1 -> 0`), favoring single-term binding + VLM reading.
+
+### 4. Positioning vs. Related Systems ([Full Comparison](docs/research/SPORE_PAPER_SUBMISSION.md#2-related-work--positioning))
+
+| System | Task Focus | Method vs. SPORE | Honest Trade-Off |
+|---|---|---|---|
+| **AKS / ReKV / EgoRAG** | Long-video VLM QA / NLQ | `AKS` optimizes per-query frame selection; `ReKV` offloads VLM KV-caches; `EgoRAG` generates eager VLM/ASR text captions | SPORE stays VLM-agnostic (`183 MB/hr` JPEGs + FP16 OpenCLIP, `70.6 ms/q` retrieval) without locking to one VLM KV-cache or eager captioning; lacks multi-day text summaries (`EgoRAG`) |
+| **ESOM / RELOCATE** | Streaming OVQ2D / Training-free VQ2D | `ESOM` discovers + tracks object tubes online; `RELOCATE` pairs SAM/SAM2 masks + DINOv2 regions | SPORE skips SAM2 at ingest to fit multi-task 8 GB consumer GPUs (`0.0971` VQ2D `tAP@0.25`, `0.59 s/q` store-only) while also serving NLQ & `YOLO-World` |
+| **VQLoC / SiamRCNN** | Supervised Ego4D-VQ2D | Trained end-to-end on `vq_train` (`0.31` / `0.22 tAP@0.25`, full `vq_val`) | Supervised dense scanners get **`~2.3–3.2×` higher VQ2D accuracy** than zero-shot SPORE, but do not index for open-ended NLQ (`0.2702 R@5`) |
 
 ---
 

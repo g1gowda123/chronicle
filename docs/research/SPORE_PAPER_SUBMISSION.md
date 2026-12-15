@@ -29,10 +29,13 @@ Long-horizon wearable video streams confront consumer hardware (`8 GB` VRAM) wit
 
 ---
 
-## 2. Related Work
+## 2. Related Work & Positioning
 
-- **Query-conditioned & streaming episodic memory:** Recent OVQ2D and streaming memory systems (`ESOM`, training-free `RELOCATE`) share SPORE's goal of compact one-pass indexing amortized across queries (~`0.5–3.1 s/query`), contrasting with dense query-conditioned VQ2D scanners (`SiamRCNN`, `VQLoC`). Supervised dense scanners achieve much higher accuracy on VQ2D (`0.22–0.31 tAP@0.25`) under full-dataset training on `vq_train`.
-- **Open-vocabulary detectors & VLM front-ends:** Single-stage promptable detectors (`YOLO-World`) support fast coordinate grounding when vocabulary is scoped, while VLMs (`Qwen2.5-VL`) resolve verbs and spatial prepositions over small multi-frame budgets. SPORE pairs an episodic index with either path.
+| System Family | Representative Methods | Indexing / Memory Model | Strengths vs. SPORE | Key Difference in SPORE |
+|---|---|---|---|---|
+| **Long-Video VLM RAG & Caching** | **AKS** (CVPR 2025), **ReKV** (ICLR 2025), **EgoRAG / EgoLife** (CVPR 2025) | Prompt-time optimization (`AKS`), VLM transformer KV-cache offload (`ReKV`), or eager hourly VLM/ASR text captions (`EgoRAG`) | Multi-day text narrative reasoning (`EgoRAG`) or frozen MLLM feature retention (`ReKV`) without a compact visual object index | **Model-agnostic `183 MB/hr` index:** Avoids eager VLM captioning or VLM-locked KV-caches; feeds `206 KB/q` JPEGs (`70.6 ms/q` retrieval) to any downstream VLM (`Qwen2.5-VL-3B`), open-vocab detector, or crop localizer |
+| **Training-Free & Streaming VQ2D** | **RELOCATE** (CVPR 2025), **ESOM** (WACV 2026 OVQ2D) | **SAM / SAM 2 + DINOv2** region memory (`RELOCATE`), or single-pass online object discovery + SOT tubes (`ESOM`) | Tighter instance spatial masks (`RELOCATE`) or dedicated streaming tube tracking (`ESOM`, `~0.5–3.1 s/q`) | **Multi-task lightweight consumer 8 GB footprint:** Skips SAM2 at ingest; achieves `0.0971 tAP@0.25` (`0.0554` store-only in `0.59 s/q`) alongside NLQ retrieval (`0.2702 R@5`) and `YOLO-World` QA |
+| **Supervised Dense VQ2D** | **SiamRCNN** (Ego4D baseline), **VQLoC** (NeurIPS 2023) | Task-trained (`vq_train`) Siamese/query-conditioned dense 5 fps frame scanners (`VQLoC` ~36 fps) | **`0.22–0.31 tAP@0.25`** on full `vq_val` (~`2.3–3.2×` higher accuracy than zero-shot SPORE) | Zero `vq_train` supervision; exposes the accuracy-vs-generality trade-off across NLQ, VQ2D, and open-vocab detection |
 
 ---
 
