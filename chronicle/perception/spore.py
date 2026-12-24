@@ -31,6 +31,7 @@ from chronicle.perception.spore_models import (
     SporeConfig,
     SporeStats,
     StateQuery,
+    TemporalMoment,
     _Candidate,  # noqa: F401
     _DetectionTrack,  # noqa: F401
     _OpenAction,  # noqa: F401
@@ -80,6 +81,7 @@ __all__ = [
     "SporeQueryEngine",
     "SporeStats",
     "StateQuery",
+    "TemporalMoment",
     "build_detector",
     "build_embedder",
     "build_hands",

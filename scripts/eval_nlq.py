@@ -32,6 +32,7 @@ from chronicle.perception.spore import (  # noqa: E402
 from scripts.spore_vlm_pareto import FramePayload, OllamaVLM  # noqa: E402
 
 _TIME_RE = re.compile(r"(\d+(?:\.\d+)?)")
+_TILE_RE = re.compile(r"(?:#|\bframe\s+)(\d+)\b", re.IGNORECASE)
 
 
 @dataclass(slots=True)
@@ -184,12 +185,20 @@ def _raw_uniform_timestamps(
 
 
 def _parse_vlm_timestamp(reply: str, candidate_times: list[float]) -> float | None:
-    if not candidate_times or "not enough evidence" in reply.lower():
+    low = reply.strip().lower()
+    if not candidate_times or "not enough evidence" in low or low in {"none", "none.", "n/a"}:
         return None
-    nums = [float(m) for m in _TIME_RE.findall(reply)]
+    # Explicit tile index (#1..#k or Frame 1..k) takes priority over numeric distance to timestamps
+    tile_match = _TILE_RE.search(reply)
+    if tile_match is not None:
+        tile_idx = int(tile_match.group(1))
+        if 1 <= tile_idx <= len(candidate_times):
+            return candidate_times[tile_idx - 1]
+    cleaned = _TILE_RE.sub(" ", reply)
+    nums = [float(m) for m in _TIME_RE.findall(cleaned)]
     if not nums:
         return None
-    # Snap to nearest candidate frame timestamp if multiple numbers or tile index (#1..#5) appears
+    # Snap to nearest candidate frame timestamp if multiple numbers appear
     for val in nums:
         if any(abs(val - ct) <= 2.0 for ct in candidate_times):
             return min(candidate_times, key=lambda ct: abs(ct - val))
@@ -208,9 +217,10 @@ def _parse_vlm_span(
         return None, None, None
     # Check if VLM supplied an explicit [t_start, t_end] range around candidate timestamps
     max_t = max(candidate_times) + 15.0
+    cleaned = _TILE_RE.sub(" ", reply)
     times = [
         float(m)
-        for m in _TIME_RE.findall(reply)
+        for m in _TIME_RE.findall(cleaned)
         if 0.0 <= float(m) <= max_t
         and any(abs(float(m) - ct) <= 15.0 for ct in candidate_times)
     ]

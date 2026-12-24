@@ -271,6 +271,16 @@ class EmbedderConfig:
     refresh_interval: int = 30  # refresh active-track appearance every N frames
     cache_size: int = 512
 
+    @classmethod
+    def pe_core_b16(cls) -> EmbedderConfig:
+        """Validated PE-Core-B-16 config (1024-D, ~29.55x rt uniform ingest)."""
+        return cls(backend="openclip", model="PE-Core-B-16", pretrained="meta", dimension=1024)
+
+    @classmethod
+    def pe_core_l14(cls) -> EmbedderConfig:
+        """Validated dense Phase-1a PE-Core-L-14-336 config (1024-D, 5.95 MiB/hr FP16)."""
+        return cls(backend="openclip", model="PE-Core-L-14-336", pretrained="meta", dimension=1024)
+
 
 @dataclass(slots=True)
 class TrackerConfig:
@@ -420,6 +430,16 @@ class PerceptionConfig:
     def is_demo_source(self, source_name: str) -> bool:
         lowered = source_name.lower()
         return any(token in lowered for token in self.demo_tokens)
+
+    @classmethod
+    def dense_nlq(cls, *, model: str = "PE-Core-L-14-336") -> PerceptionConfig:
+        """Preset for zero-JPEG dense PE-Core NLQ indexing (~5.95 MiB/hr FP16)."""
+        embedder = (
+            EmbedderConfig.pe_core_b16()
+            if "B-16" in model
+            else EmbedderConfig.pe_core_l14()
+        )
+        return cls(embedder=embedder)
 
     def as_dict(self) -> dict[str, Any]:
         data = asdict(self)

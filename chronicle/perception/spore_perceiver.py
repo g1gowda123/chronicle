@@ -150,6 +150,13 @@ class SporePerceiver:
         """
         start_time = time.perf_counter()
         self._ensure_backends(source_name)
+        if self.config.dense_scene_only:
+            return self._ingest_dense_scenes(
+                source,
+                start_time=start_time,
+                max_frames=max_frames,
+                fps_override=fps_override,
+            )
         stream = VideoSource(source, fps_override=fps_override)
         fps = float(stream.fps or 0.0)
         stride = max(1, int(round(fps / max(0.1, self.config.sample_fps)))) if fps else 1
@@ -178,6 +185,110 @@ class SporePerceiver:
         # Compaction is a batch cleanup, not a per-frame operation.  Running
         # it inside the ingest loop made long clips quadratic in capsule count.
         self._compact(0.0, force=True)
+        self.stats.elapsed_s = time.perf_counter() - start_time
+        return self.store
+
+    def _ingest_dense_scenes(
+        self,
+        source: Any,
+        *,
+        start_time: float,
+        max_frames: int | None = None,
+        fps_override: float | None = None,
+    ) -> CapsuleStore:
+        """Fast uniform scene-index ingest (no hands, motion, capsules, or JPEGs)."""
+        stream = VideoSource(source, fps_override=fps_override)
+        target_n = max(1, int(self.config.dense_scene_frames))
+        total_f = int(stream.frame_count or 0)
+        if max_frames is not None and total_f > 0:
+            total_f = min(total_f, int(max_frames))
+        if total_f > 0:
+            wanted_set = set(np.linspace(0, total_f - 1, min(target_n, total_f), dtype=int).tolist())
+            sampled_frames = []
+            sampled_ts = []
+            sampled_idx = []
+            try:
+                idx = 0
+                fps = float(stream.fps or 30.0)
+                if stream._capture is not None:
+                    while True:
+                        if idx >= total_f:
+                            break
+                        if idx not in wanted_set:
+                            if not stream._capture.grab():
+                                break
+                            idx += 1
+                            continue
+                        ok, frame = stream._capture.read()
+                        if not ok or frame is None:
+                            break
+                        pos_ms = float(stream._capture.get(cv2.CAP_PROP_POS_MSEC))
+                        ts = pos_ms / 1000.0 if pos_ms > 0 else idx / max(1e-3, fps)
+                        resized, _ = _resize_max_width(frame, self.config.scene_max_width)
+                        sampled_frames.append(resized)
+                        sampled_ts.append(float(ts))
+                        sampled_idx.append(int(idx))
+                        self.stats.frames_decoded = idx + 1
+                        if len(sampled_frames) >= len(wanted_set):
+                            break
+                        idx += 1
+                else:
+                    for frame, timestamp, raw_index in stream:
+                        if max_frames is not None and raw_index >= max_frames:
+                            break
+                        self.stats.frames_decoded = raw_index + 1
+                        if raw_index in wanted_set:
+                            resized, _ = _resize_max_width(frame, self.config.scene_max_width)
+                            sampled_frames.append(resized)
+                            sampled_ts.append(float(timestamp))
+                            sampled_idx.append(int(raw_index))
+            finally:
+                stream.close()
+        else:
+            fps = float(stream.fps or 0.0)
+            stride = max(1, int(round(fps / max(0.1, self.config.sample_fps)))) if fps else 1
+            stream._stride = stride
+            sampled_frames = []
+            sampled_ts = []
+            sampled_idx = []
+            try:
+                for frame, timestamp, raw_index in stream:
+                    if max_frames is not None and raw_index >= max_frames:
+                        break
+                    self.stats.frames_decoded = raw_index + 1
+                    resized, _ = _resize_max_width(frame, self.config.scene_max_width)
+                    sampled_frames.append(resized)
+                    sampled_ts.append(float(timestamp))
+                    sampled_idx.append(int(raw_index))
+            finally:
+                stream.close()
+
+        self.stats.frames_sampled = len(sampled_frames)
+        self.stats.keyframes = len(sampled_frames)
+        embeddings: np.ndarray | None = None
+        if sampled_frames and self.config.scene_embedding and self._embedder is not None:
+            if hasattr(self._embedder, "embed_scenes"):
+                embeddings = self._embedder.embed_scenes(
+                    sampled_frames, batch_size=int(self.config.dense_scene_batch)
+                )
+            elif hasattr(self._embedder, "embed_images"):
+                embeddings = self._embedder.embed_images(sampled_frames)
+            else:
+                embeddings = np.stack([self._embedder.embed_image(f) for f in sampled_frames])
+            self.stats.scene_embeddings = len(sampled_frames)
+
+        for idx, (ts, fidx) in enumerate(zip(sampled_ts, sampled_idx, strict=True)):
+            vec = embeddings[idx] if embeddings is not None else None
+            self.store.add_scene(
+                SceneCapsule(
+                    timestamp=ts,
+                    frame_index=fidx,
+                    score=0.0,
+                    embedding=vec,
+                    image=None,
+                    metadata={"mode": "dense_scene_only"},
+                )
+            )
         self.stats.elapsed_s = time.perf_counter() - start_time
         return self.store
 

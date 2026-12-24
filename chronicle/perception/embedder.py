@@ -28,6 +28,12 @@ class BaseEmbedder:
     def embed_image(self, image: np.ndarray) -> np.ndarray:
         raise NotImplementedError
 
+    def embed_images(self, images: list[np.ndarray] | tuple[np.ndarray, ...]) -> np.ndarray:
+        """Embed a sequence of whole-frame images cleanly."""
+        if not images:
+            return np.zeros((0, self.dimension), dtype=np.float32)
+        return np.stack([self.embed_image(img) for img in images])
+
     def embed_crops(self, frame: np.ndarray, boxes: list[BBox]) -> np.ndarray:
         vectors = []
         for bbox in boxes:
@@ -117,6 +123,7 @@ class OpenClipEmbedder(BaseEmbedder):
 
     def __init__(self, config: EmbedderConfig, device: str = "auto") -> None:
         self.config = config
+        self.dimension = int(config.dimension)
         self.requested_device = device
         self._model: object | None = None
         self._preprocess: object | None = None
@@ -157,6 +164,14 @@ class OpenClipEmbedder(BaseEmbedder):
             self._preprocess = preprocess
             self._tokenizer = open_clip.get_tokenizer(self.config.model)
             self._torch = torch
+            out_dim = getattr(getattr(model, "visual", None), "output_dim", None)
+            if isinstance(out_dim, int) and out_dim > 0:
+                self.dimension = out_dim
+            else:
+                mcfg = open_clip.get_model_config(self.config.model) or {}
+                edim = mcfg.get("embed_dim")
+                if isinstance(edim, int) and edim > 0:
+                    self.dimension = edim
             self._init_fast_prep(preprocess, torch)
 
     def _init_fast_prep(self, preprocess: object, torch: object) -> None:
@@ -274,6 +289,19 @@ class OpenClipEmbedder(BaseEmbedder):
         if image is None or image.size == 0:
             return np.zeros(self.dimension, dtype=np.float32)
         return self._embed_arrays([image])[0]
+
+    def embed_images(
+        self,
+        images: list[np.ndarray] | tuple[np.ndarray, ...],
+        *,
+        batch_size: int = 32,
+    ) -> np.ndarray:
+        """Batch-embed whole frames using FP16 CUDA inference when available."""
+        if not images:
+            return np.zeros((0, self.dimension), dtype=np.float32)
+        step = max(1, int(batch_size))
+        chunks = [self._embed_arrays(list(images[i : i + step])) for i in range(0, len(images), step)]
+        return np.vstack(chunks) if chunks else np.zeros((0, self.dimension), dtype=np.float32)
 
     def embed_crops(self, frame: np.ndarray, boxes: list[BBox]) -> np.ndarray:
         if not boxes or frame is None or frame.size == 0:
@@ -415,6 +443,17 @@ class EmbeddingService:
 
     def embed_scene(self, frame: np.ndarray) -> np.ndarray:
         return self._embedder.embed_image(frame)
+
+    def embed_scenes(
+        self,
+        frames: list[np.ndarray] | tuple[np.ndarray, ...],
+        *,
+        batch_size: int = 32,
+    ) -> np.ndarray:
+        """Batch-embed uniform scene frames cleanly across backends."""
+        if isinstance(self._embedder, OpenClipEmbedder):
+            return self._embedder.embed_images(frames, batch_size=batch_size)
+        return self._embedder.embed_images(frames)
 
     def close(self) -> None:
         self._embedder.close()

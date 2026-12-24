@@ -34,6 +34,7 @@ from chronicle.perception.spore_models import (
     SporeAnswer,
     SporeConfig,
     StateQuery,
+    TemporalMoment,
     _DetectionTrack,
 )
 from chronicle.perception.spore_parsing import (
@@ -53,7 +54,10 @@ from chronicle.perception.spore_parsing import (
 from chronicle.perception.spore_utils import (
     _descriptor_similarity,
     _hsv_descriptor,
+    causal_z_curve,
+    temporal_nms_indices,
     view_iou_simple,
+    visual_otsu_span,
 )
 from chronicle.perception.surfaces import SurfaceSegmenter
 from chronicle.types import BBox, Detection
@@ -3481,6 +3485,71 @@ class SporeQueryEngine:
         if chronological:
             chosen.sort(key=lambda item: item.context.timestamp)
         return chosen
+
+    def localize_moments(
+        self,
+        question: str,
+        *,
+        top_k: int = 5,
+        terms: Sequence[str] | None = None,
+        max_timestamp: float | None = None,
+        min_gap_s: float = 0.75,
+    ) -> list[TemporalMoment]:
+        """Localize temporal [start, end] windows directly from indexed scene embeddings.
+
+        Works without stored JPEGs by running causal intra-clip z-normalized
+        query+term scoring, temporal NMS, and local intra-modal visual Otsu
+        boundary refinement (``vis_otsu_30_18``).
+        """
+        if top_k <= 0 or not self.store.scenes:
+            return []
+        elig = [
+            scene
+            for scene in self.store.scenes
+            if scene.embedding is not None
+            and (max_timestamp is None or scene.timestamp <= max_timestamp)
+        ]
+        if not elig:
+            return []
+        elig.sort(key=lambda scene: scene.timestamp)
+        ts = [float(scene.timestamp) for scene in elig]
+        sc_mat = np.stack([np.asarray(scene.embedding, dtype=np.float32) for scene in elig])
+
+        cleaned_q = question.strip()
+        q_vec = self._embed_text(cleaned_q) if cleaned_q else None
+        resolved = list(terms) if terms else extract_terms(question)
+        term_vecs = [v for term in resolved if (v := self._embed_text(term)) is not None]
+        scores = causal_z_curve(sc_mat, q_vec, term_vecs)
+
+        span = (ts[-1] - ts[0]) if len(ts) >= 2 else 0.0
+        eff_gap = (
+            max(float(min_gap_s), min(6.0, span / (max(1, top_k) * 14.0)))
+            if top_k >= 3 and span > 0.0
+            else float(min_gap_s)
+        )
+        chosen_idxs = temporal_nms_indices(scores, ts, int(top_k), min_gap_s=eff_gap)
+        moments: list[TemporalMoment] = []
+        for idx in chosen_idxs:
+            peak_t = float(ts[idx])
+            start_s, end_s = visual_otsu_span(
+                sc_mat,
+                ts,
+                peak_t,
+                min_half_s=float(self.config.otsu_min_half_s),
+                max_half_s=float(self.config.otsu_max_half_s),
+                local_window_s=float(self.config.otsu_local_window_s),
+            )
+            moments.append(
+                TemporalMoment(
+                    start=start_s,
+                    end=end_s,
+                    peak=peak_t,
+                    score=float(scores[idx]),
+                    frame_index=int(elig[idx].frame_index),
+                    reasons=("dense_scene_z", "vis_otsu"),
+                )
+            )
+        return moments
 
     def _use_dense_visual_matcher(self) -> bool:
         mode = str(getattr(self.config, "visual_matcher", "auto")).lower()

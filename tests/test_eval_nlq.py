@@ -106,3 +106,8 @@ def test_parse_vlm_span_and_timestamp() -> None:
     mid2, s2, e2 = _parse_vlm_span("#2 looks relevant", cands)
     assert mid2 == 25.0 and s2 == 23.0 and e2 == 27.0
     assert _parse_vlm_span("not enough evidence", cands) == (None, None, None)
+    # #3 must select candidate #3 (42.0), not snap numerically to candidate #1 (2.1s)
+    near_cands = [2.1, 25.0, 42.0, 60.0]
+    assert _parse_vlm_span("#3", near_cands) == (42.0, 40.0, 44.0)
+    assert _parse_vlm_span("#3 t=40.0-46.0s", near_cands) == (43.0, 40.0, 46.0)
+    assert _parse_vlm_span("none", near_cands) == (None, None, None)

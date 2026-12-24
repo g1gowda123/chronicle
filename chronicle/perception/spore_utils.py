@@ -272,3 +272,125 @@ def view_iou_simple(first: SporeView, second: SporeView) -> float:
     return first.bbox.iou(second.bbox)
 
 
+def _norm_rows(mat: np.ndarray) -> np.ndarray:
+    if mat.size == 0:
+        return mat.astype(np.float32)
+    arr = np.asarray(mat, dtype=np.float32)
+    norms = np.linalg.norm(arr, axis=1, keepdims=True)
+    return np.divide(arr, norms, out=np.zeros_like(arr), where=norms > 1e-8)
+
+
+def _z_norm(values: np.ndarray, min_std: float = 0.012) -> np.ndarray:
+    arr = np.asarray(values, dtype=np.float32)
+    if arr.size == 0:
+        return arr
+    return (arr - float(arr.mean())) / max(float(min_std), float(arr.std()))
+
+
+def causal_z_curve(
+    frame_embs: np.ndarray,
+    query_vec: np.ndarray | None,
+    term_vecs: Sequence[np.ndarray] = (),
+    *,
+    min_std: float = 0.012,
+    term_weight: float = 0.45,
+) -> np.ndarray:
+    """Compute intra-clip z-normalized query + max-term relevance curve."""
+    if len(frame_embs) == 0:
+        return np.zeros(0, dtype=np.float32)
+    mat = _norm_rows(frame_embs)
+    score = np.zeros(len(mat), dtype=np.float32)
+    if query_vec is not None:
+        qv = np.asarray(query_vec, dtype=np.float32).reshape(-1)
+        qn = float(np.linalg.norm(qv))
+        if qn > 1e-8:
+            score += _z_norm(mat @ (qv / qn), min_std=min_std)
+    valid_terms = [
+        np.asarray(v, dtype=np.float32).reshape(-1)
+        for v in term_vecs
+        if v is not None and float(np.linalg.norm(v)) > 1e-8
+    ]
+    if valid_terms:
+        tmat = _norm_rows(np.stack(valid_terms))
+        tsims = mat @ tmat.T
+        tz = (tsims - tsims.mean(axis=0, keepdims=True)) / np.maximum(
+            float(min_std), tsims.std(axis=0, keepdims=True)
+        )
+        score += float(term_weight) * tz.max(axis=1)
+    return score
+
+
+def temporal_nms_indices(
+    scores: np.ndarray,
+    timestamps: Sequence[float],
+    top_k: int,
+    *,
+    min_gap_s: float = 0.75,
+) -> list[int]:
+    """Select up to ``top_k`` peak indices separated by at least ``min_gap_s``."""
+    if len(scores) == 0 or len(timestamps) == 0 or top_k <= 0:
+        return []
+    order = np.argsort(np.asarray(scores, dtype=np.float32))[::-1]
+    chosen: list[int] = []
+    for raw_idx in order:
+        idx = int(raw_idx)
+        t = float(timestamps[idx])
+        if all(abs(t - float(timestamps[prev])) >= float(min_gap_s) for prev in chosen):
+            chosen.append(idx)
+            if len(chosen) >= top_k:
+                break
+    if len(chosen) < top_k:
+        seen = set(chosen)
+        for raw_idx in order:
+            idx = int(raw_idx)
+            if idx not in seen:
+                chosen.append(idx)
+                seen.add(idx)
+                if len(chosen) >= top_k:
+                    break
+    return chosen
+
+
+def visual_otsu_span(
+    frame_embs: np.ndarray,
+    timestamps: Sequence[float],
+    anchor_t: float,
+    *,
+    min_half_s: float = 2.0,
+    max_half_s: float = 18.0,
+    local_window_s: float = 30.0,
+) -> tuple[float, float]:
+    """Local Otsu bimodal threshold on intra-modal visual self-similarity (vis_otsu_30_18)."""
+    if len(timestamps) == 0 or len(frame_embs) == 0:
+        return max(0.0, float(anchor_t) - min_half_s), float(anchor_t) + min_half_s
+    ts_arr = np.asarray(timestamps, dtype=np.float32)
+    a_idx = int(np.argmin(np.abs(ts_arr - float(anchor_t))))
+    mat = _norm_rows(frame_embs)
+    v_sim = mat @ mat[a_idx]
+    pt = float(timestamps[a_idx])
+    local = v_sim[np.abs(ts_arr - pt) <= float(local_window_s)]
+    if len(local) < 6:
+        return max(0.0, pt - min_half_s), pt + min_half_s
+    best_t, best_var = float(np.median(local)), -1.0
+    for q in np.linspace(0.2, 0.8, 13):
+        thr = float(np.quantile(local, q))
+        lo, hi = local[local < thr], local[local >= thr]
+        if len(lo) == 0 or len(hi) == 0:
+            continue
+        var = float(len(lo) * len(hi) * (float(lo.mean()) - float(hi.mean())) ** 2)
+        if var > best_var:
+            best_var, best_t = var, thr
+    thresh = min(0.97, best_t)
+    l_idx, r_idx = a_idx, a_idx
+    while l_idx > 0 and (pt - float(timestamps[l_idx - 1])) <= max_half_s and float(v_sim[l_idx - 1]) >= thresh:
+        l_idx -= 1
+    while (
+        r_idx + 1 < len(timestamps)
+        and (float(timestamps[r_idx + 1]) - pt) <= max_half_s
+        and float(v_sim[r_idx + 1]) >= thresh
+    ):
+        r_idx += 1
+    return max(0.0, min(float(timestamps[l_idx]), pt - min_half_s)), max(float(timestamps[r_idx]), pt + min_half_s)
+
+
+

@@ -187,6 +187,13 @@ class SporeConfig:
     scene_min_change: float = 0.08
     scene_max_width: int = 480
     scene_embedding: bool = True
+    # Fast dense scene-index mode (zero MediaPipe / zero JPEGs for moment retrieval).
+    dense_scene_only: bool = False
+    dense_scene_frames: int = 400
+    dense_scene_batch: int = 16
+    otsu_local_window_s: float = 30.0
+    otsu_min_half_s: float = 2.0
+    otsu_max_half_s: float = 18.0
 
     # Deferred wide-field evidence: a compressed keyframe lets the query-time
     # detector see context that a tight capsule crop may have cut away.
@@ -361,6 +368,24 @@ class SporeConfig:
     visual_candidate_frames: int = 16
     visual_heatmap_thresh: float = 0.78
     visual_latest_margin: float = 0.03
+
+    @classmethod
+    def dense_nlq(cls, *, target_frames: int = 400) -> SporeConfig:
+        """Zero-JPEG dense scene-index preset matching validated NLQ Phase-1a (vis_otsu_30_18)."""
+        return cls(
+            use_hands=False,
+            use_motion=False,
+            use_saliency=False,
+            use_regions=False,
+            use_grid=False,
+            action_scan=False,
+            store_context=False,
+            dense_scene_only=True,
+            dense_scene_frames=int(target_frames),
+            scene_max_width=640,
+            scene_embedding=True,
+            late_binding=False,
+        )
 
 
 @dataclass(slots=True)
@@ -580,6 +605,28 @@ class RetrievedContext:
             "capsule_ids": list(self.capsule_ids),
             "reasons": list(self.reasons),
             "evidence_bytes": int(self.evidence_bytes),
+        }
+
+
+@dataclass(slots=True)
+class TemporalMoment:
+    """A localized temporal window [start, end] over an indexed scene stream."""
+
+    start: float
+    end: float
+    peak: float
+    score: float
+    frame_index: int = 0
+    reasons: tuple[str, ...] = ()
+
+    def as_dict(self) -> dict[str, Any]:
+        return {
+            "start": round(float(self.start), 3),
+            "end": round(float(self.end), 3),
+            "peak": round(float(self.peak), 3),
+            "score": round(float(self.score), 4),
+            "frame_index": int(self.frame_index),
+            "reasons": list(self.reasons),
         }
 
 
