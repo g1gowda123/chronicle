@@ -1,6 +1,6 @@
-# TechRxiv v1 Preprint + Zenodo Code Release Checklist
+# v1 Preprint (Zenodo) + Code Release Checklist
 
-> **One canonical DOI rule:** Submit the **paper PDF** to **TechRxiv** only (do **not** simultaneously upload the identical PDF to Zenodo, OSF, ResearchGate, or arXiv). Use **Zenodo** strictly for the **software/code/manifest archive** DOI (linked inside the TechRxiv PDF). Keep Zenodo PDF hosting as a fallback *only* if TechRxiv stalls past ~Dec 30 or rejects scope.
+> **One canonical DOI rule:** **Preprint v1** is published on **Zenodo** (`https://doi.org/10.5281/zenodo.25632068`, `CC BY 4.0`) because TechRxiv submissions were closed during its platform transition (last posted 2026-03-06). **Software/code/manifests** are archived separately on **Zenodo** (`https://doi.org/10.5281/zenodo.25631726`, MIT, release `v1.0.0-preprint`). Do **not** upload the identical v1 PDF to another preprint server; reserve **arXiv** for expanded v2.
 
 ## 1. Pre-Upload Metadata (Check & Replace Placeholders!)
 - **Author Name(s):** **Done** (`Jeevan Gowda GM` + ORCID `0009-0007-4341-8270` in [spore_preprint.tex](spore_preprint.tex) and [../CITATION.cff](../CITATION.cff)).
@@ -20,21 +20,22 @@
 3. **Done** — Minted software DOI: `10.5281/zenodo.25631726` (`https://doi.org/10.5281/zenodo.25631726`), added to the Reproducibility paragraph of [spore_preprint.tex](spore_preprint.tex) and recompiled [spore_preprint.pdf](spore_preprint.pdf).
 4. Confirm the release includes **no** Ego4D video files, **no** restricted model weights (`PE-Core`, `VideoCLIP-XL-v2`), and **no** API keys — only MIT source code, JSON manifests, and figure scripts.
 
-## 3. TechRxiv Upload Checks
-- [ ] PDF compiles cleanly with zero broken references (`[?]`) and zero overfull margins.
-- [ ] Visually inspected **every rendered page** of `paper/spore_preprint.pdf`.
-- [ ] Verified author legal name, affiliation, email, and ORCID in `paper/spore_preprint.tex`.
-- [ ] Verified **non-commercial license disclosures** (`PE-Core` Meta gated HF card; `VideoCLIP-XL-v2` `cc-by-nc-sa-4.0`).
-- [ ] Verified **subset scope disclosure** (`nlq_heldout24` = 24 clips / 359 Qs, `vq_heldout35` = 35 clips / 209 Qs — NOT full official val, NO SOTA claims).
-- [ ] Verified **scoped negative claims** (`V-JEPA 2`, `VideoCLIP-XL-v2`, `Qwen2.5-VL-3B` scoped strictly to tested integration recipes).
-- [ ] **No unverified citations** (checked arXiv IDs & author lists via web search; no `HiTeA 20.12%`, no fabricated LTE VQ2D numbers).
+## 3. Preprint v1 Publication Checks (Completed 2026-12-25)
+- [x] **Preprint v1 live on Zenodo:** `https://doi.org/10.5281/zenodo.25632068` (`Publication / Preprint`, `CC BY 4.0`, `is supplemented by 10.5281/zenodo.25631726`).
+- [x] PDF compiles cleanly (`7` pages, zero `Overfull \hbox`, zero broken references).
+- [x] Visually inspected rendered pages and figures of `paper/spore_preprint.pdf`.
+- [x] Verified author legal name, affiliation, email, and ORCID (`0009-0007-4341-8270`) in `paper/spore_preprint.tex`.
+- [x] Verified **non-commercial license disclosures** (`PE-Core` Meta gated HF card; `VideoCLIP-XL-v2` `cc-by-nc-sa-4.0`; `Qwen2.5-VL-3B` Qwen Research License; `YOLO-World` upstream license).
+- [x] Verified **subset scope disclosure** (`nlq_heldout24` = 24 clips / 359 Qs, `vq_heldout35` = 35 clips / 209 Qs — NOT full official val, NO SOTA claims).
+- [x] Verified **scoped negative claims** (`V-JEPA 2`, `VideoCLIP-XL-v2`, `Qwen2.5-VL-3B` scoped strictly to tested integration recipes).
+- [x] **No unverified citations** (checked arXiv IDs & author lists via web search; no `HiTeA 20.12%`, no fabricated LTE VQ2D numbers).
 
-## 4. Fallback Plan (Target: Live DOI Before 2027-01-01)
-- Submit to **TechRxiv** immediately (usually 2–5 business days moderation; holiday delay possible around Dec 25–31).
-- If TechRxiv has **not** published by **2026-12-30** (or declines scope), decide whether to wait 1–2 extra days for TechRxiv's higher IEEE prestige or withdraw cleanly and upload the **same PDF** to **Zenodo** (instant DOI before Jan 1). Never leave the identical PDF live on both simultaneously.
+## 4. Post-Publish Follow-Ups
+- Add `10.5281/zenodo.25632068` and `10.5281/zenodo.25631726` to ORCID Works (`https://orcid.org/0009-0007-4341-8270`).
+- Use the live Zenodo preprint + code DOIs as proof-of-work when requesting a `cs.CV` arXiv endorsement (DSCE faculty/alumni or cited first authors).
 
 ## 5. Planned v2 (arXiv Later, Once Endorsement + `LAB22_API_KEY` Available)
 - Run full official `nlq_val` (reconciling v2.0 `4,554` queries vs. `LTE` `5,462`).
 - Add **M1** transductive visual-graph ranking/occurrence disambiguation (on branch `method/m1-transductive`) targeting the `Rank-1 (0.2284) -> Any-Hit@32 (0.7382)` gap.
 - Add optional deep native `V-JEPA 2` (`V1/V2`) / `VideoCLIP-XL-v2` (`C1/C2/C3`) tests if warranted.
-- Submit expanded v2 to **arXiv** citing the TechRxiv v1 DOI.
+- Submit expanded v2 to **arXiv** citing the Zenodo v1 DOI (`10.5281/zenodo.25632068`).
