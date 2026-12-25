@@ -98,7 +98,7 @@ def fig_nlq_pareto(bs: dict, l14: dict) -> None:
     pts = [
         ("dense_l14\n(0 JPEGs, 8.8 ms)", 5.95, l14["summary"]["dense_l14_otsu30"]["any_hit_5"], "#8e44ad", "*", 175, (8, -6)),
         ("PE-Core-B-16\n(0 JPEGs)", 5.95, l14["summary"]["dense_b16_otsu30"]["any_hit_5"], "#2980b9", "D", 65, (8, -8)),
-        ("SigLIP2 B-16\n(FP16 idx)", 4.47, enc_pareto["siglip2_b16"]["5"]["any_hit"], "#16a085", "v", 65, (8, -10)),
+        ("SigLIP2 B-16\n(FP16 idx)", 4.46, enc_pareto["siglip2_b16"]["5"]["any_hit"], "#16a085", "v", 65, (8, -10)),
         ("Unif. B-32\n(FP16 idx)", 2.98, enc_pareto["clip_b32"]["5"]["any_hit"], "#e67e22", "^", 65, (8, -8)),
         ("Stage-2 k5\n(WebP q70)", 69.8, bs["nlq_heldout24_mode_b_archive"]["codecs"]["webp_q70"]["k5_plus_b16"]["any_hit_5"], "#2c3e50", "o", 60, (-28, 14)),
         ("Stage-2 k5\n(JPEG q82)", 131.8, bs["nlq_heldout24_mode_b_archive"]["codecs"]["jpeg_q82"]["k5_plus_b16"]["any_hit_5"], "#34495e", "s", 60, (-18, -32)),
@@ -198,11 +198,11 @@ def fig_vq2d_pareto(bs: dict) -> None:
 
     pts = [
         ("Pre-P0+P1 (0.64 s)", vq["heldout35_pre_patch"]["search_eff_pct"], vq["heldout35_pre_patch"]["tAP_25"], "#7f8c8d", "o", (88.4, 0.036)),
-        ("v1 P0+P1 (3.60 s)", vq["heldout35_p0p1"]["search_eff_pct"], vq["heldout35_p0p1"]["tAP_25"], "#e67e22", "s", (83.6, 0.044)),
+        ("v1 P0+P1\n(3.60 s)", vq["heldout35_p0p1"]["search_eff_pct"], vq["heldout35_p0p1"]["tAP_25"], "#e67e22", "s", (83.55, 0.052)),
         ("v3 DINOv2-224 (4.80 s)", vq["heldout35_v3_dino224"]["search_eff_pct"], vq["heldout35_v3_dino224"]["tAP_25"], "#8e44ad", "*", (83.6, 0.160)),
         ("Store-Only\n(0.59 s, 0 seeks)", vq["heldout35_store_only_no_mp4"]["search_eff_pct"], vq["heldout35_store_only_no_mp4"]["tAP_25"], "#16a085", "^", (90.9, 0.095)),
-        ("Eq-Budget SPORE", vq["heldout35_equal_q82_gating_ablation"]["spore_dino16"]["search_eff_pct"], vq["heldout35_equal_q82_gating_ablation"]["spore_dino16"]["tAP_25"], "#d35400", "D", (84.8, 0.030)),
-        ("Eq-Budget Uniform", vq["heldout35_equal_q82_gating_ablation"]["uniform_eq_dino16"]["search_eff_pct"], vq["heldout35_equal_q82_gating_ablation"]["uniform_eq_dino16"]["tAP_25"], "#2980b9", "v", (87.2, 0.138)),
+        ("Eq-Budget SPORE", vq["heldout35_equal_q82_gating_ablation"]["spore_dino16"]["search_eff_pct"], vq["heldout35_equal_q82_gating_ablation"]["spore_dino16"]["tAP_25"], "#d35400", "D", (85.1, 0.025)),
+        ("Eq-Budget Uniform", vq["heldout35_equal_q82_gating_ablation"]["uniform_eq_dino16"]["search_eff_pct"], vq["heldout35_equal_q82_gating_ablation"]["uniform_eq_dino16"]["tAP_25"], "#2980b9", "v", (87.4, 0.142)),
     ]
     for label, x, y, c, m, (tx, ty) in pts:
         size = 140 if m == "*" else 58

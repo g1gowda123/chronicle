@@ -3,9 +3,9 @@
 > **One canonical DOI rule:** Submit the **paper PDF** to **TechRxiv** only (do **not** simultaneously upload the identical PDF to Zenodo, OSF, ResearchGate, or arXiv). Use **Zenodo** strictly for the **software/code/manifest archive** DOI (linked inside the TechRxiv PDF). Keep Zenodo PDF hosting as a fallback *only* if TechRxiv stalls past ~Dec 30 or rejects scope.
 
 ## 1. Pre-Upload Metadata (Check & Replace Placeholders!)
-- **Author Name(s):** Replace `Chronicle / SPORE Author (g1gowda123)` in [spore_preprint.tex](spore_preprint.tex) with your **full legal name** (and add **ORCID iD** if you have one — TechRxiv recommends/requires it during submission).
-- **Affiliation:** Replace `Independent Researcher` with your institution/department if appropriate (e.g., university name).
-- **Email:** Verify `jeevangowdagm101@gmail.com` or swap to institutional email.
+- **Author Name(s):** **Done** (`Jeevan Gowda GM` + ORCID `0009-0007-4341-8270` in [spore_preprint.tex](spore_preprint.tex) and [../CITATION.cff](../CITATION.cff)).
+- **Affiliation:** **Done** (`Department of Computer Science and Engineering, Dayananda Sagar College of Engineering, Bangalore, India`).
+- **Email:** Verify `jeevangowdagm101@gmail.com` or swap to institutional email if preferred.
 - **Title:** `SPORE: An Empirical Systems Study of Training-Free Egocentric Video Indexing`
 - **Primary Category (TechRxiv):** `Computing and Processing` → `Computer Vision and Pattern Recognition` (secondary: `Artificial Intelligence` / `Multimedia Systems`).
 - **Preprint Type:** Original research / Empirical systems & diagnostic study.
@@ -15,7 +15,7 @@
 - **AI Assistance Disclosure:** TechRxiv/IEEE policies ask authors to disclose generative AI assistance used for editing/drafting/coding if applicable — review TechRxiv's current submission form wording carefully and answer accurately.
 
 ## 2. Zenodo Software / Artifact Release (Separate DOI — Do FIRST so PDF can cite it if desired)
-1. Push the final commit on `research/spore-perception` to `https://github.com/g1gowda123/spore-perception` (and/or `chronicle`).
+1. Push the final commit on `research/spore-perception` to the canonical GitHub repository (`https://github.com/g1gowda123/chronicle` — currently linked in `spore_preprint.tex` and `CITATION.cff`; or confirm if you prefer `https://github.com/g1gowda123/spore-perception`).
 2. Link GitHub repo → **Zenodo** (`Settings → GitHub → Enable`), then create a GitHub release tag `v1.0.0-preprint` (MIT License for code).
 3. Record the minted software DOI (e.g., `10.5281/zenodo.xxxxxxx`) and paste it into the Reproducibility paragraph of [spore_preprint.tex](spore_preprint.tex), recompile, and upload the PDF to TechRxiv.
 4. Confirm the release includes **no** Ego4D video files, **no** restricted model weights (`PE-Core`, `VideoCLIP-XL-v2`), and **no** API keys — only MIT source code, JSON manifests, and figure scripts.

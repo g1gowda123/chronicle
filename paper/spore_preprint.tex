@@ -7,13 +7,21 @@
 \usepackage{graphicx}
 \usepackage{xcolor}
 \usepackage{tabularx}
+\usepackage{array}
 \usepackage{enumitem}
 \usepackage[numbers,sort&compress]{natbib}
 \usepackage[colorlinks=true,linkcolor=blue!55!black,citecolor=blue!55!black,urlcolor=blue!55!black]{hyperref}
 
+\newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}
+
 \setlength{\parskip}{0pt}
 \setlength{\parindent}{1.1em}
-\setlength{\bibsep}{2.0pt plus 0.5pt}
+\setlength{\bibsep}{1.5pt plus 0.4pt}
+\setlength{\textfloatsep}{10pt plus 2pt minus 2pt}
+\setlength{\dbltextfloatsep}{10pt plus 2pt minus 2pt}
+\setlength{\intextsep}{8pt plus 2pt minus 2pt}
+\renewcommand{\arraystretch}{0.96}
 \setlist[itemize]{leftmargin=1.2em,itemsep=1.2pt,topsep=2.0pt}
 \setlist[enumerate]{leftmargin=1.3em,itemsep=1.2pt,topsep=2.0pt}
 
@@ -37,9 +45,9 @@
 \begin{abstract}
 Indexing multi-hour egocentric video on commodity hardware involves a trade-off among dense detector or vision-language model (VLM) compute, persistent storage, and temporal localization accuracy. We present an empirical systems study of \spore{} (\emph{Sparse Perception with Open-vocabulary Retrieval and Evidence}), a training-free, offline indexing framework built around deferred query-time binding. We compare a two-tier capsule store (\texttt{spore-eval-v3}: MediaPipe hand/affine gating, saliency \texttt{ObjectCapsule}s, and 640\,px JPEG $q{=}82$ contexts at 150.0--183.0\,MiB/hr) against an embedding-only dense index (\dense{}: 400 uniform frames/clip encoded with FP16 \texttt{PE-Core-L-14-336} at \textbf{5.95\,MiB/hr}, with no stored JPEGs or query-time MP4 seeks). All benchmarks run on a single laptop GPU (8\,GB VRAM).
 
-On a held-out \textbf{Ego4D-NLQ} subset (\textbf{24 unseen videos, $n{=}359$ queries}; not full \texttt{nlq\_val}), locked single-shot \dense{} (parameter-free \texttt{vis\_otsu\_30\_18} boundary head, kept under our pre-registered fallback rule after \texttt{dev6}-selected \texttt{adaptive\_med\_050} lost by one query: $-0.28\pp$ $[-1.18,+0.56]$) reaches \textbf{0.4763} Any-Hit@5 (\textbf{0.6713}@16, \textbf{0.7382}@32), \textbf{0.2284} Rank-1 Hit, \textbf{0.1337} R@1 (tIoU$\ge$0.3; $\pm$4\,s comparator 0.1365), and \textbf{0.0808} R@1 (tIoU$\ge$0.5) at \textbf{17.93$\rt$} ingest (3,465.2\,MB peak VRAM) and \textbf{8.80\,ms/q} warm query latency. It outperforms same-pipeline \texttt{PE-Core-B-16} by $+5.85\pp$ $[+1.14,+10.77]$ Hit, $+5.29\pp$ $[+1.45,+9.30]$ R@1@0.3, and $+3.62\pp$ $[+0.82,+6.84]$ R@1@0.5, and outperforms legacy \spore{} v3 + \texttt{Qwen2.5-VL-3B} by $+8.91\pp$ $[+4.57,+13.81]$ R@1@0.3. Against \texttt{dev6}-selected Stage-2 reranking (\texttt{k5\_pe\_l14\_plus\_b16}, 0.696\,s/q MP4 seek or 0.155\,s/q cold NVMe JPEG), \dense{} ties Rank-1 Hit ($-0.28\pp$, NS) while gaining $+6.69\pp$ $[+1.36,+12.26]$ Any-Hit@5 and $+2.51\pp$ $[+0.28,+5.06]$ R@1@0.5 without a pixel cache.
+On a held-out \textbf{Ego4D-NLQ} subset (\textbf{24 unseen videos, $n{=}359$ queries}; not full \texttt{nlq\_val}), locked single-shot \dense{} (self-tuning local-Otsu \texttt{vis\_otsu\_30\_18} boundary head, kept under our pre-registered fallback rule after \texttt{dev6}-selected \texttt{adaptive\_med\_050} lost by one query: $-0.28\pp$ $[-1.18,+0.56]$) reaches \textbf{0.4763} Any-Hit@5 (\textbf{0.6713}@16, \textbf{0.7382}@32), \textbf{0.2284} Rank-1 Hit, \textbf{0.1337} R@1 (tIoU$\ge$0.3; $\pm$4\,s comparator 0.1365), and \textbf{0.0808} R@1 (tIoU$\ge$0.5) at \textbf{17.93$\rt$} ingest (3,465.2\,MB peak VRAM) and \textbf{8.80\,ms/q} warm query latency. It outperforms same-pipeline \texttt{PE-Core-B-16} by $+5.85\pp$ $[+1.14,+10.77]$ Hit, $+5.29\pp$ $[+1.45,+9.30]$ R@1@0.3, and $+3.62\pp$ $[+0.82,+6.84]$ R@1@0.5, and outperforms legacy \spore{} v3 + \texttt{Qwen2.5-VL-3B} by $+8.91\pp$ $[+4.57,+13.81]$ R@1@0.3. Against \texttt{dev6}-selected Stage-2 reranking (\texttt{k5\_pe\_l14\_plus\_b16}, 0.696\,s/q MP4 seek or 0.155\,s/q cold NVMe JPEG), \dense{} ties Rank-1 Hit ($-0.28\pp$, NS) while gaining $+6.69\pp$ $[+1.36,+12.26]$ Any-Hit@5 and $+2.51\pp$ $[+0.28,+5.06]$ R@1@0.5 without a pixel cache.
 
-On held-out \textbf{Ego4D-VQ2D} (\textbf{35 unseen videos, $n{=}209$ queries}), DINOv2-224 routing achieves 0.0971 tAP@0.25 (16.52\% Recovery, 26.32\% Success) while skipping 85.9\% of clip frames (0.0554 store-only in 0.593\,s/q). We also report four null or negative results and a scoped \texttt{dev6} recipe-screening table: MediaPipe+affine gating ties uniform sampling on VQ2D ($-0.19\pp$ $[-4.29,+3.32]$); \spore{} v3 capsules do not beat equal-budget Uniform-OpenCLIP-zNMS on NLQ ($-3.06\pp$ $[-8.96,+2.56]$ Any-Hit@5); and the specific zero-shot wrapper recipes tested for \texttt{Qwen2.5-VL-3B} (filmstrip \#1-collapse 87/89; pointwise binary logprobs $+4.49\pp$ Hit NS at 46.6\,s/q), \texttt{V-JEPA 2} (49 query-agnostic scalar variants, no CIs saved), and \texttt{VideoCLIP-XL-v2} (single-weight fusion, order-insensitive reversed control) do not yield significant R@1 gains within our latency budget. Overall, our results point to compact single-encoder indexing, causal z-normalized scoring, and late binding as the parts that drive performance, leaving the \textbf{Rank-1 (0.2284) $\to$ Any-Hit@32 (0.7382)} gap as the main open problem.
+On held-out \textbf{Ego4D-VQ2D} (\textbf{35 unseen videos, $n{=}209$ queries}), DINOv2-224 routing achieves 0.0971 tAP@0.25 (16.52\% Recovery, 26.32\% Success@0.05) while skipping 85.9\% of clip frames (0.0554 store-only in 0.593\,s/q). We also report four null or negative results and a scoped \texttt{dev6} recipe-screening table: MediaPipe+affine gating ties uniform sampling on VQ2D ($-0.19\pp$ $[-4.29,+3.32]$); \spore{} v3 capsules do not beat equal-budget Uniform-OpenCLIP-zNMS on NLQ ($-3.06\pp$ $[-8.96,+2.56]$ Any-Hit@5); and the specific zero-shot wrapper recipes tested for \texttt{Qwen2.5-VL-3B} (filmstrip \#1-collapse 87/89; pointwise binary logprobs $+4.49\pp$ Hit NS at 46.6\,s/q), \texttt{V-JEPA 2} (48 query-agnostic scalar variants, no CIs saved), and \texttt{VideoCLIP-XL-v2} (single-weight fusion, order-insensitive Rank-1/Any@5 under reversed control) do not yield significant R@1 gains within our latency budget. Overall, our results point to compact single-encoder indexing, causal z-normalized scoring, and late binding as the parts that drive performance, leaving the \textbf{Rank-1 (0.2284) $\to$ Any-Hit@32 (0.7382)} gap as the main open problem.
 \end{abstract}
 
 \section{Introduction}
@@ -56,23 +64,24 @@ Long-horizon egocentric video from wearable cameras or embodied robots poses thr
 \paragraph{Contributions.}
 (i) A locked, clip-cluster-bootstrapped evaluation of \dense{} on \texttt{nlq\_heldout24} ($n{=}359$) mapping the storage-latency-recall trade-off (Section~\ref{sec:nlq});
 (ii) two keyframe-gating falsifications across NLQ and VQ2D~\cite{grauman2022ego4d} showing that frame embeddings, causal z-normalization, and densest-gap eviction explain the gains (Sections~\ref{sec:nlq} and~\ref{sec:vq2d});
-(iii) split-store byte accounting (150.0--183.0\,MiB/hr) and NVMe \texttt{btrfs} JPEG vs.\ WebP Stage-2 measurements alongside three open-vocabulary detector ablations (Section~\ref{sec:local}); and
+(iii) split-store byte accounting (150.0--183.0\,MiB/hr) and NVMe \texttt{btrfs} JPEG vs.\ WebP Stage-2 measurements alongside three practical open-vocabulary detector findings (Section~\ref{sec:local}); and
 (iv) a scoped Phase-2 diagnostic table recording failure modes (ordinal \#1-collapse, image-token latency inflation, order-insensitive reversed-frame controls, and query-agnostic screening limits) without overgeneralizing beyond tested recipes.
 
 \section{Related Work and Positioning}
-Table~\ref{tab:related} positions \spore{} against four nearby episodic-memory families. \textbf{Long-video VLM selection and caching} methods reduce online context cost via relevance-coverage splitting (\textsc{AKS}~\cite{tang2025aks}), VLM-locked KV-cache offloading (\textsc{ReKV}~\cite{di2025rekv}), or eager hourly captioning (\textsc{EgoRAG/EgoLife}~\cite{yang2025egolife}). By contrast, \spore{} stores a VLM-agnostic 5.95\,MiB/hr FP16 index (or 150--183\,MiB/hr split store when pixels are required for spatial detectors/crops). \textbf{Unified embodied trajectory memory} systems such as \textsc{LTE}~\cite{xie2026lte} combine linguistic motion phases, sparse 3D anchors, and octree pruning to reach 28.75\% R@1 / 55.10\% R@5 zero-shot on full Ego4D-NLQ (0.43\,s/q on 24\,h SMB); we cite \textsc{LTE} as the ceiling of a richer 3D trajectory system class while flagging that Ego4D v2.0 \texttt{nlq\_val} contains 4,554 queries vs.\ LTE's reported 5,462 (\texttt{protocol-reconcile-pending}). For \textbf{VQ2D}, \textsc{RELOCATE}~\cite{khosla2025relocate} achieves strong training-free accuracy using SAM/SAM2 region memory, \textsc{ESOM}~\cite{manigrasso2026esom} studies strictly streaming OVQ2D, and supervised trackers (\textsc{VQLoC}~\cite{jiang2023vqloc}, \textsc{SiamRCNN}) scan densely at 5\,fps after training on \texttt{vq\_train}.
+Table~\ref{tab:related} positions \spore{} against four nearby episodic-memory families. \textbf{Long-video VLM selection and caching} methods reduce online context cost via relevance-coverage splitting (\textsc{AKS}~\cite{tang2025aks}), VLM-locked KV-cache offloading (\textsc{ReKV}~\cite{di2025rekv}), or eager hourly captioning (\textsc{EgoRAG/EgoLife}~\cite{yang2025egolife}). By contrast, \spore{} stores a VLM-agnostic 5.95\,MiB/hr FP16 index (or 150--183\,MiB/hr split store when pixels are required for spatial detectors/crops). \textbf{Unified embodied trajectory memory} systems such as \textsc{LTE}~\cite{xie2026lte} combine linguistic motion phases, sparse 3D anchors, and octree pruning to reach 28.75\% R@1 / 55.10\% R@5 zero-shot on full Ego4D-NLQ (0.43\,s/q on 24\,h SMB); we cite \textsc{LTE} as the ceiling of a richer 3D trajectory system class while flagging that Ego4D v2.0 \texttt{nlq\_val} contains 4,554 queries vs.\ LTE's reported 5,462 (reconciliation pending). For \textbf{VQ2D}, \textsc{RELOCATE}~\cite{khosla2025relocate} achieves strong training-free accuracy using SAM/SAM2 region memory, \textsc{ESOM}~\cite{manigrasso2026esom} studies strictly streaming OVQ2D, and supervised trackers (\textsc{VQLoC}~\cite{jiang2023vqloc}, \textsc{SiamRCNN}) scan densely at 5\,fps after training on \texttt{vq\_train}.
 
 \begin{table*}[t]
 \centering
 \caption{Positioning of \spore{} relative to published episodic-memory families. \spore{} Ego4D scores are measured on \texttt{video\_uid}-disjoint held-out subsets (24 NLQ / 35 VQ2D clips), not full official validation splits.}
 \label{tab:related}
 \scriptsize
-\begin{tabularx}{\textwidth}{@{}l p{2.8cm} p{3.6cm} X p{3.1cm}@{}}
+\setlength{\tabcolsep}{4pt}
+\begin{tabularx}{\textwidth}{@{}L{2.8cm} L{2.7cm} L{3.5cm} Y L{3.2cm}@{}}
 \toprule
-\textbf{Family} & \textbf{Methods} & \textbf{Memory / Index Model} & \textbf{Representative Published Result} & \textbf{Difference in \spore{}} \\
+\textbf{Family} & \textbf{Methods} & \textbf{Memory / Index Model} & \textbf{Representative Published / Reference Result} & \textbf{Difference in \spore{}} \\
 \midrule
-VLM selection \& KV caching & AKS~\cite{tang2025aks}, ReKV~\cite{di2025rekv}, EgoRAG~\cite{yang2025egolife} & Relevance+coverage split, KV-cache offload, or eager hourly captions & AKS on \texttt{nlq\_heldout24} ($k{=}5$, B-32): 0.2563 Any-Hit@5 (vs.\ 0.4763 \dense{}) & VLM-agnostic 5.95\,MiB/hr index; no eager captioning or locked KV caches \\
-Unified trajectory memory & LTE~\cite{xie2026lte} & Linguistic motion phases, 3D anchors, octree pruning & 28.75\% R@1 / 55.10\% R@5 zero-shot NLQ@0.3 (full-val, reconcile-pending) & No 3D anchors, octree, or domain-trained encoders \\
+VLM selection \& KV caching & AKS~\cite{tang2025aks}, ReKV~\cite{di2025rekv}, EgoRAG~\cite{yang2025egolife} & Relevance+coverage split, KV-cache offload, or eager hourly captions & AKS on \texttt{nlq\_heldout24} ($k{=}5$, B-32, our run): 0.2563 Any-Hit@5 (vs.\ 0.4763 \dense{}) & VLM-agnostic 5.95\,MiB/hr index; no eager captioning or locked KV caches \\
+Unified trajectory memory & LTE~\cite{xie2026lte} & Linguistic motion phases, 3D anchors, octree pruning & 28.75\% R@1 / 55.10\% R@5 zero-shot NLQ@0.3 (full-val, reconciliation pending) & No 3D anchors, octree, or domain-trained encoders \\
 Training-free \& streaming VQ2D & RELOCATE~\cite{khosla2025relocate}, ESOM~\cite{manigrasso2026esom} & SAM/SAM2 + DINOv2 regions; online discovery + SOT tubes & RELOCATE: 0.41 tAP, 58.0\% Succ.\ (\texttt{vq\_val}); ESOM: 4.02\% Succ.\ OVQ2D & Skips SAM2 at ingest; multi-task (NLQ, VQ2D, YOLO-World) at 0.0971 tAP \\
 Supervised dense VQ2D & SiamRCNN, VQLoC~\cite{jiang2023vqloc} & Task-trained (\texttt{vq\_train}) dense 5\,fps scanners & 0.22--0.31 tAP@0.25, 43.2--55.9\% Succ.\ (full \texttt{vq\_val}) & No \texttt{vq\_train} supervision; measures generality vs.\ accuracy \\
 \bottomrule
@@ -83,7 +92,7 @@ Supervised dense VQ2D & SiamRCNN, VQLoC~\cite{jiang2023vqloc} & Task-trained (\t
 \spore{} exposes two interoperable indexing paths inside a single query engine (\texttt{SporeQueryEngine}), keeping legacy defaults unchanged while enabling the embedding-only NLQ path via an opt-in flag (\texttt{SporeConfig.dense\_nlq}).
 
 \subsection{Dense Single-Encoder NLQ Index (\texorpdfstring{\dense{}}{dense\_l14\_otsu30})}
-Given a video clip, we decode 400 uniformly spaced frames (max width 640\,px via exact \texttt{np.linspace} indexing) with zero JPEG encoding and zero MediaPipe or saliency-proposal compute. Frames are embedded directly in GPU FP16 using \texttt{PE-Core-L-14-336}~\cite{bolya2025pe} (1024-D, 5.95\,MiB/hr raw FP16 index). Across the 24 held-out clips (11,343.2\,s, 9,600 frames) on an RTX 4060 Laptop GPU (8\,GB VRAM), ingest takes 632.8\,s total (340.07\,s decode + 292.73\,s encode = \textbf{17.93$\rt$}; 38.75$\rt$ encode-only; 3,465.2\,MB peak VRAM). At query time, \texttt{localize\_moments()} computes frame-text cosine similarities, applies causal intra-clip z-normalization (\texttt{causal\_z\_curve}), selects diverse peaks via temporal NMS (\texttt{temporal\_nms\_indices}), and extracts moment intervals with the parameter-free visual Otsu head \texttt{visual\_otsu\_span} (\texttt{vis\_otsu\_30\_18}). Median warm query latency is \textbf{8.80\,ms/q} (6.14\,ms warm text encode + 2.66\,ms CPU curve/NMS/Otsu; 426.55\,ms cold text encode).
+Given a video clip, we decode 400 uniformly spaced frames (max width 640\,px via exact \texttt{np.linspace} indexing) with zero JPEG encoding and zero MediaPipe or saliency-proposal compute. Frames are embedded directly in GPU FP16 using \texttt{PE-Core-L-14-336}~\cite{bolya2025pe} (1024-D, 5.95\,MiB/hr raw FP16 index). Across the 24 held-out clips (11,343.2\,s, 9,600 frames) on an RTX 4060 Laptop GPU (8\,GB VRAM), ingest takes 632.8\,s total (340.07\,s decode + 292.73\,s encode = \textbf{17.93$\rt$}; 38.75$\rt$ encode-only; 3,465.2\,MB peak VRAM). At query time, \texttt{localize\_moments()} computes frame-text cosine similarities, applies causal intra-clip z-normalization (\texttt{causal\_z\_curve}), selects diverse peaks via temporal NMS (\texttt{temporal\_nms\_indices}), and extracts moment intervals with the self-tuning local-Otsu head \texttt{visual\_otsu\_span} (\texttt{vis\_otsu\_30\_18}; fixed 30\,s local window, 2--18\,s half-width bounds, threshold chosen by bimodal variance maximization rather than dataset tuning). Median warm query latency is \textbf{8.80\,ms/q} (6.14\,ms warm text encode + 2.66\,ms CPU curve/NMS/Otsu; 426.55\,ms cold text encode).
 
 \subsection{Two-Tier Sparse Capsule Store (\texttt{spore-eval-v3})}
 For spatial open-vocabulary detection and visual-crop queries that require retained pixels, the legacy path decodes at 4\,fps (640\,px), runs CPU affine camera-motion compensation and MediaPipe hand landmarking, triggers keyframes on visual change (0.035), hand presence, pan end, or a 1.2\,s gap, and embeds saliency proposals with FP16 OpenCLIP \texttt{ViT-B-32} (\texttt{laion2b\_s34b\_b79k}) into bounded \texttt{ObjectCapsule}s ($\sim$1.7--3.3$\rt$, flat $O(1)$ per minute). Full context frames (JPEG $q{=}82$, cap 400) are stored via \emph{densest-interior-gap eviction} (deleting the interior frame minimizing $t_{i+1}-t_{i-1}$), preventing FIFO erasure of early episodes and bounding worst-case temporal gaps to $\le$1.9\,s on 8-minute clips. Exact measured split-store footprints are \textbf{150.03\,MiB/hr} on NLQ (30 clips, 3.951\,h: 25.00\,MiB/hr JSON index [16.7\%] + 125.03\,MiB/hr JPEGs [83.3\%]) and \textbf{182.98\,MiB/hr} on VQ2D (50 clips, 5.033\,h: 26.30\,MiB/hr index [14.4\%] + 156.68\,MiB/hr JPEGs [85.6\%]). The engine supports three query modes: (1) \texttt{retrieve\_contexts} (causal z-fused dual-channel scoring, 0.0706\,s/q, 206.1\,KB/q at $k{=}5$); (2) \texttt{answer} (late-binding \textsc{YOLO-World}~\cite{cheng2024yoloworld} with in-place text-feature caching); and (3) \texttt{query\_visual} (cached \textsc{DINOv2} \texttt{ViT-S/14}~\cite{oquab2023dinov2} routing at $224{\times}224$ + bidirectional Chamfer matching + optional 5\,fps Stage-3 track expansion).
@@ -97,8 +106,8 @@ All Ego4D splits (\texttt{vq\_dev15}, \texttt{vq\_heldout35}, \texttt{nlq\_dev6}
 
 \begin{figure*}[t]
   \centering
-  \includegraphics[width=0.92\textwidth]{figures/nlq_pareto.pdf}
-  \caption{Ego4D-NLQ held-out ($n{=}359$, 24 unseen clips). \textbf{(a)} Retrieval Any-Hit@$k$ across candidate budgets $k{=}1..16$. \textbf{(b)} Persistent storage per video hour (log scale) vs.\ Any-Hit@5. For \spore{} v3, the hollow square marks the JSON index alone (25.0\,MiB/hr) connected to the full split store with 640\,px JPEGs (150.0\,MiB/hr); \dense{} (5.95\,MiB/hr, 8.8\,ms/q warm) requires no stored JPEGs.}
+  \includegraphics[width=0.86\textwidth]{figures/nlq_pareto.pdf}
+  \caption{Ego4D-NLQ held-out ($n{=}359$, 24 unseen clips). \textbf{(a)} Retrieval Any-Hit@$k$ across candidate budgets $k{=}1..16$. (\texttt{PE-Core-B-16} at $k{=}5$ shows 0.4150 from the encoder-ablation script vs.\ 0.4095 for \texttt{dense\_b16\_otsu30} in panel (b) and Table~\ref{tab:nlq_main}.) \textbf{(b)} Persistent storage per video hour (log scale) vs.\ Any-Hit@5. For \spore{} v3, the hollow square marks the JSON index alone (25.0\,MiB/hr) connected to the full split store with 640\,px JPEGs (150.0\,MiB/hr); \dense{} (5.95\,MiB/hr, 8.8\,ms/q warm) requires no stored JPEGs.}
   \label{fig:nlq_pareto}
 \end{figure*}
 
@@ -110,18 +119,18 @@ Table~\ref{tab:nlq_main} and Fig.~\ref{fig:nlq_pareto} summarize the progression
 \label{tab:nlq_main}
 \scriptsize
 \setlength{\tabcolsep}{4pt}
-\begin{tabularx}{\textwidth}{@{}l r r r r r r X@{}}
+\begin{tabularx}{\textwidth}{@{}l r r r r r r Y@{}}
 \toprule
 \textbf{System} & \textbf{Storage (MiB/hr)} & \textbf{Query Lat.} & \textbf{Any@5} & \textbf{R@1 Hit} & \textbf{R@1@0.3} & \textbf{R@1@0.5} & \textbf{Notes} \\
 \midrule
 Raw-Uniform-5 + Qwen2.5-VL-3B & 0 & 0.232\,s & 0.1226 & 0.0279 & 0.0056 & 0.0000 & Unindexed MP4 baseline \\
 \spore{} v3 ($k{=}5$) + Qwen2.5-VL-3B & 150.0 (split) & 1.473\,s & 0.2702 & 0.0864 & 0.0446 & 0.0195 & 0.071\,s ret.; $\pm$4\,s: 0.0529 \\
-Unif.\ OpenCLIP B-32 zNMS + VLM & 2.98 (+JPEG) & 1.742\,s & 0.3008 & 0.1198 & 0.0446 & 0.0195 & Ties v3; $\pm$4\,s: 0.0641 \\
-SigLIP2 ViT-B-16~\cite{tschannen2025siglip2} (768-D) & 4.47 (FP16) & --- & 0.3649 & --- & --- & --- & $+6.41\pp$ vs.\ B-32 (ret.) \\
+Unif.\ OpenCLIP B-32 zNMS + VLM & 2.98 (idx only) & 1.742\,s & 0.3008 & 0.1198 & 0.0446 & 0.0195 & Excl.\ JPEGs; $\pm$4\,s: 0.0641 \\
+SigLIP2 ViT-B-16~\cite{tschannen2025siglip2} (768-D) & 4.46 (FP16) & --- & 0.3649 & --- & --- & --- & $+6.41\pp$ vs.\ B-32 (ret.) \\
 \texttt{dense\_b16\_otsu30} (PE-Core-B-16) & 5.95 (FP16) & $\sim$8.3\,ms & 0.4095 & 0.1699 & 0.0808 & 0.0446 & Same-pipe, 29.55$\rt$ \\
 \texttt{k5\_pe\_l14\_plus\_b16} (Mode A MP4) & 5.95 (FP16) & 0.696\,s & 0.4095 & \textbf{0.2312} & 0.1142 & 0.0557 & $\pm$4\,s: 0.1170 (\texttt{dev6}-sel.) \\
 \texttt{k5\_pe\_l14\_plus\_b16} (NVMe JPEG $q{=}82$) & 131.8 total & 0.155\,s & 0.4095 & 0.2173 & 0.1058 & 0.0529 & Interleaved \texttt{btrfs}, cold \\
-\texttt{k5\_pe\_l14\_plus\_b16} (NVMe WebP $q{=}70$) & 69.8 total & 0.160\,s & 0.4095 & 0.2145 & 0.1142 & 0.0585 & 21.44 vs.\ 42.28\,KB/f \\
+\texttt{k5\_pe\_l14\_plus\_b16} (NVMe WebP $q{=}70$) & 69.8 total & 0.160\,s & 0.4095 & 0.2145 & 0.1114 & 0.0585 & 21.44 vs.\ 42.28\,KB/f; $\pm$4\,s: 0.1142 \\
 \midrule
 \textbf{\dense{} (PE-Core-L-14-336)} & \textbf{5.95 (0 JPEG)} & \textbf{8.80\,ms} & \textbf{0.4763} & 0.2284 & \textbf{0.1337} & \textbf{0.0808} & \textbf{Kept; $\pm$4\,s: 0.1365} \\
 \texttt{dense\_l14\_adapt50}$^*$ & 5.95 (0 JPEG) & 8.80\,ms & 0.4763 & 0.2284 & 0.1309 & 0.0780 & $-0.28\pp$ vs.\ \texttt{otsu30} (1/2) \\
@@ -141,7 +150,7 @@ Comparing equal-budget (400 frames, \texttt{ViT-B-32}) retrieval baselines at $k
 
 \begin{figure*}[t]
   \centering
-  \includegraphics[width=0.93\textwidth]{figures/nlq_ceiling_and_ranking.pdf}
+  \includegraphics[width=0.87\textwidth]{figures/nlq_ceiling_and_ranking.pdf}
   \caption{\textbf{(a)} \dense{} NMS Any-Hit@$k$ ceiling on \texttt{nlq\_heldout24} ($n{=}359$; 400 uniform frames cover 96.1\% of GT exactly, 100\% within $\pm$1.5\,s). Oracle-anchor \texttt{vis\_otsu\_30\_18} achieves 0.7131@0.3 and 0.4903@0.5, exposing a $+0.510$ Rank-1 $\to$ Any-Hit@32 ranking gap. \textbf{(b)} End-to-end strict R@1 progression on \texttt{nlq\_heldout24} ($^*$reverted fallback comparator).}
   \label{fig:nlq_ceiling}
 \end{figure*}
@@ -149,16 +158,17 @@ Comparing equal-budget (400 frames, \texttt{ViT-B-32}) retrieval baselines at $k
 \paragraph{Where the remaining headroom lives (Fig.~\ref{fig:nlq_ceiling}).}
 For \dense{}, 400 uniform frames cover 96.1\% of GT moments exactly (100\% within $\pm$1.5\,s). NMS Any-Hit@$k$ rises sharply from 0.2284 ($k{=}1$) to 0.4763 ($k{=}5$), 0.5571 ($k{=}8$), 0.6713 ($k{=}16$), \textbf{0.7382} ($k{=}32$), 0.8635 ($k{=}64$), 0.9638 ($k{=}128$), and 1.000 ($k{=}256$). Given an oracle peak anchor, \texttt{vis\_otsu\_30\_18} reaches \textbf{0.7131} R@1@0.3 and \textbf{0.4903} R@1@0.5 (vs.\ 0.6100 / 0.3259 for fixed $\pm$4\,s). Thus the binding bottleneck is \emph{Rank-1 disambiguation} across top-$K$ candidates rather than frame coverage or boundary width.
 
-\subsection{Scoped Phase-2 Screening Table (\texttt{nlq\_dev6}, $n{=}89$)}
+\subsection{Scoped Phase-2 Screening Table (\texttt{nlq\_dev6}, \texorpdfstring{$n{=}89$}{n=89})}
 \label{sec:screen}
 We tested four candidate mechanisms to close the Rank-1 gap on \texttt{nlq\_dev6} ($n{=}89$; \dense{} reference: 0.3146 Hit, 0.5955 Any-Hit@5 [0.5730 in \texttt{g16} candidate pool], 0.1910 otsu@0.3, 0.1124 otsu@0.5). Each negative in Table~\ref{tab:screen} applies \emph{only to the integration recipe tested}, not to the underlying model family or temporal paradigm as a whole.
 
 \begin{table*}[t]
 \centering
-\caption{Summary of falsified hypotheses and scoped integration-recipe screens. Negative results on \texttt{nlq\_dev6} ($n{=}89$) do not rule out native or adapted variants of \textsc{V-JEPA 2}, \textsc{VideoCLIP-XL}, or VLMs.}
+\caption{Summary of falsified hypotheses and scoped integration-recipe screens. Negative results across held-out splits and \texttt{nlq\_dev6} ($n{=}89$) do not rule out native or adapted variants of \textsc{V-JEPA 2}, \textsc{VideoCLIP-XL}, or VLMs.}
 \label{tab:screen}
 \scriptsize
-\begin{tabularx}{\textwidth}{@{}p{3.6cm} l p{4.2cm} p{2.7cm} X@{}}
+\setlength{\tabcolsep}{3.5pt}
+\begin{tabularx}{\textwidth}{@{}L{3.5cm} l L{4.2cm} L{2.7cm} Y@{}}
 \toprule
 \textbf{Tested Recipe / Heuristic} & \textbf{Split ($n$)} & \textbf{Key Metric vs.\ Reference} & \textbf{Cost / Provenance} & \textbf{Scoped Conclusion} \\
 \midrule
@@ -166,32 +176,32 @@ We tested four candidate mechanisms to close the Rank-1 gap on \texttt{nlq\_dev6
 MediaPipe+affine vs.\ Uniform gating & \texttt{vq\_heldout35} (209) & tAP@0.25 $-0.19\pp$ $[-4.29,+3.32]$ & CPU gating overhead & Null as VQ2D keyframe-selection policy \\
 \texttt{adaptive\_med\_050} vs.\ \texttt{vis\_otsu\_30\_18} & \texttt{heldout24} (359) & R@1@0.3 $-0.28\pp$ $[-1.18,+0.56]$ ($1/2$) & \texttt{dev6}-selected & Reverted to simpler \texttt{vis\_otsu\_30\_18} \\
 \texttt{Qwen2.5-VL-3B} $5{\times}3$ filmstrip & \texttt{dev6} (89) & Rel: 0.3034 / 0.1798; Chron: 0.2697 / 0.1461 & 1.338\,s/call & Severe ordinal \#1-collapse (87/89 rel, 86/89 chron) \\
-\texttt{Qwen2.5-VL-3B} binary logprobs ($1f/3f$) & \texttt{dev6} (89) & \texttt{k16\_3f+zl\_z}: 0.3596 Hit ($+4.49\pp$ $[-2.13,+12.00]$), 0.2022@0.3 ($+1.12\pp$) & \textbf{46.6\,s/q}, 4,044\,MB, \texttt{min-tok=1024} & Modest cal.\ gap ($3f$: $+0.0729$ vs.\ $-0.2383$); NS \& ${\sim}5{,}300{\times}$ slower; \texttt{1f} hurt Hit ($-8.99\pp$); \texttt{k16\_3f\_pure} hurt@0.5 ($-5.62\pp$) \\
-\textsc{V-JEPA 2}~\cite{assran2025vjepa2} scalar fusion (16-frame causal) & \texttt{dev6} (89) & Best \texttt{rk16\_\_ctx\_tgt\_diff\_\_w0.25}: 0.3034 / 0.1798 (\texttt{ctx\_tgt\_diff} GT $+0.5265$ vs.\ $-0.0019$) & 9.91$\rt$, 1,275.9\,MB, 2.20\,MiB/hr, MIT & \textbf{Screen only:} 49 query-agnostic variants, \emph{no CIs stored in JSON}; native query-conditioned projection untested \\
-\textsc{VideoCLIP-XL-v2}~\cite{wang2024videoclipxl} fusion ($w{=}0.5$, 4\,s bursts) & \texttt{dev6} (89) & \texttt{vcxl}: 0.2360 ($-7.87\pp$ $[-14.63,-2.27]$); reversed ctrl 0.2360; fusion 0.2584 / 0.2022 & 11.63$\rt$ (5.42\,s/q on-demand), 3,810\,MB, NC & Single-recipe test; order-insensitive reversed control; v2 data delta unenumerated \\
+\texttt{Qwen2.5-VL-3B} binary logprobs ($1f/3f$) & \texttt{dev6} (89) & \texttt{k16\_3f\_plus\_zl\_znorm}: 0.3596 Hit ($+4.49\pp$ $[-2.13,+12.00]$), 0.2022@0.3 ($+1.12\pp$) & \textbf{46.6\,s/q}, 4,044\,MB, \texttt{min-tok=1024} & Modest cal.\ gap ($3f$: $+0.0729$ vs.\ $-0.2383$); NS \& ${\sim}5{,}300{\times}$ slower; \texttt{1f} hurt Hit ($-8.99\pp$); \texttt{k16\_3f\_pure} hurt@0.5 ($-5.62\pp$) \\
+\textsc{V-JEPA 2}~\cite{assran2025vjepa2} scalar fusion (16-frame causal) & \texttt{dev6} (89) & Best \texttt{rk16\_\_ctx\_tgt\_diff\_\_w0.25}: 0.3034 / 0.1798 (\texttt{ctx\_tgt\_diff} GT $+0.5265$ vs.\ $-0.0019$) & 9.91$\rt$, 1,275.9\,MB, 2.20\,MiB/hr, MIT & \textbf{Screen only:} 48 query-agnostic variants (+1 ref), \emph{no CIs stored in JSON}; native query-conditioned projection untested \\
+\textsc{VideoCLIP-XL-v2}~\cite{wang2024videoclipxl} fusion ($w{=}0.5$, 4\,s bursts) & \texttt{dev6} (89) & \texttt{vcxl}: 0.2360 ($-7.87\pp$ $[-14.63,-2.27]$); reversed ctrl 0.2360 Hit (0.1011@0.3); fusion 0.2584 / 0.2022 & 11.63$\rt$ (5.42\,s/q on-demand), 3,810\,MB, NC & Single-recipe test; order-insensitive Hit/Any@5 reversed control; v2 data delta unenumerated \\
 \bottomrule
 \end{tabularx}
 \end{table*}
 
-Two diagnostic observations stand out from Table~\ref{tab:screen}. First, switching \texttt{Qwen2.5-VL-3B} from a $5{\times}3$ filmstrip (which collapsed to picking \#1 on 87/89 relative-order and 86/89 chronological queries) to independent pointwise binary logprobs ($\log\sum P(\text{Yes}) - \log\sum P(\text{No})$, Ollama 0.40.21, \texttt{temperature=0}) eliminated ordinal collapse by construction and yielded modest calibration separation on 3-frame bursts (GT mean $+0.0729$, $P(\text{Yes}{>}\text{No}){=}0.5539$ vs.\ non-GT $-0.2383$, $0.3303$). However, Ollama's \texttt{--image-min-tokens 1024} default inflated latency to 920.8\,ms (1f) and 2,760.1\,ms (3f) per candidate (46.6\,s/q end-to-end at $k{=}16$ 3f) for a non-significant $+4.49\pp$ Hit point estimate, while \texttt{1f} degraded Rank-1 (\texttt{k8\_1f\_pure}: 0.2247, $-8.99\pp$ $[-14.13,-3.33]$) and \texttt{k16\_3f\_pure} degraded R@1@0.5 (0.0562, $-5.62\pp$ $[-7.23,-3.49]$). Second, \textsc{VideoCLIP-XL-v2}'s identical score under reversed frame order (0.2360 forward vs.\ 0.2360 reversed) shows that this 4\,s burst recipe did not exploit temporal directionality on Ego4D queries.
+Two diagnostic observations stand out from Table~\ref{tab:screen}. First, switching \texttt{Qwen2.5-VL-3B} from a $5{\times}3$ filmstrip (which collapsed to picking \#1 on 87/89 relative-order and 86/89 chronological queries) to independent pointwise binary logprobs ($\log\sum P(\text{Yes}) - \log\sum P(\text{No})$, Ollama 0.40.21, \texttt{temperature=0}) eliminated ordinal collapse by construction and yielded modest calibration separation on 3-frame bursts (GT mean $+0.0729$, $P(\text{Yes}{>}\text{No}){=}0.5539$ vs.\ non-GT $-0.2383$, $0.3303$). However, Ollama's \texttt{--image-min-tokens 1024} default inflated latency to 920.8\,ms (1f) and 2,760.1\,ms (3f) per candidate (46.6\,s/q end-to-end at $k{=}16$ 3f) for a non-significant $+4.49\pp$ Hit point estimate, while \texttt{1f} degraded Rank-1 (\texttt{k8\_1f\_pure}: 0.2247, $-8.99\pp$ $[-14.13,-3.33]$) and \texttt{k16\_3f\_pure} degraded R@1@0.5 (0.0562, $-5.62\pp$ $[-7.23,-3.49]$). Second, \textsc{VideoCLIP-XL-v2}'s identical Rank-1 Hit (0.2360 vs.\ 0.2360), Any-Hit@5 (0.5393), and R@1@0.5 (0.0674) under reversed frame order (R@1@0.3: 0.1236 forward vs.\ 0.1011 reversed) shows that this 4\,s burst recipe did not exploit temporal directionality for peak selection on Ego4D queries.
 
 \subsection{Ego4D-VQ2D Cross-Split Evaluation (\texttt{vq\_heldout35})}
 \label{sec:vq2d}
-Table~\ref{tab:vq2d} and Fig.~\ref{fig:vq2d} evaluate \spore{} on 35 unseen VQ2D clips ($n{=}209$ valid of 210 queries). Routing directly with cached \textsc{DINOv2} \texttt{ViT-S/14} at $224{\times}224$ (skipping OpenCLIP entirely on visual queries) reaches 0.0971 tAP@0.25, 16.52\% Recovery@0.50, and 26.32\% Success while skipping 85.9\% of video frames; the zero-MP4-seek store-only variant runs in 0.593\,s/q (0.0554 tAP@0.25, 92.60\% skipped). Our \texttt{dev15}-derived eviction/tracking fixes lifted \texttt{heldout35} Recovery@0.50 by $+4.19\%$ $[+1.93\%,+6.40\%]$ (preventing FIFO erasure of early frames). In the equal-budget JPEG $q{=}82$ gating ablation, however, every paired difference between MediaPipe+affine gating and uniform sampling crossed zero (tAP@0.25 $-0.0019$ $[-0.0429,+0.0332]$, stAP@0.25 $-0.0047$ $[-0.0348,+0.0242]$, Recovery $-0.03\%$ $[-4.14\%,+3.85\%]$, Success $-0.96\%$ $[-5.74\%,+2.87\%]$). Online causal snapshots ($n{=}18$) confirmed zero offline future leakage (\texttt{thit}=0.1111 both).
+Table~\ref{tab:vq2d} and Fig.~\ref{fig:vq2d} evaluate \spore{} on 35 unseen VQ2D clips ($n{=}209$ valid of 210 queries). Routing directly with cached \textsc{DINOv2} \texttt{ViT-S/14} at $224{\times}224$ (skipping OpenCLIP entirely on visual queries) reaches 0.0971 tAP@0.25, 16.52\% Recovery@0.50, and 26.32\% Success@0.05 while skipping 85.9\% of video frames; the zero-MP4-seek store-only variant runs in 0.593\,s/q (0.0554 tAP@0.25, 92.60\% skipped). Our \texttt{dev15}-derived eviction/tracking fixes lifted \texttt{heldout35} Recovery@0.50 by $+4.19\%$ $[+1.93\%,+6.40\%]$ (clip-cluster bootstrap, preventing FIFO erasure of early frames). In the separate equal-budget JPEG $q{=}82$ gating ablation (\texttt{dino16} routing config), every paired query-level bootstrap 95\% CI between MediaPipe+affine gating and uniform sampling crossed zero (tAP@0.25 $-0.0019$ $[-0.0429,+0.0332]$, stAP@0.25 $-0.0047$ $[-0.0348,+0.0242]$, Recovery $-0.03\%$ $[-4.14\%,+3.85\%]$, Success@0.05 $-0.96\%$ $[-5.74\%,+2.87\%]$). Online causal snapshots ($n{=}18$) confirmed zero offline future leakage (\texttt{thit}=0.1111 both).
 
 \begin{figure*}[t]
   \centering
-  \includegraphics[width=0.92\textwidth]{figures/vq2d_pareto.pdf}
-  \caption{Ego4D-VQ2D held-out ($n{=}209$, 35 unseen clips). \textbf{(a)} tAP@0.25 vs.\ search efficiency (\% frames skipped), with dashed reference lines for published supervised full-\texttt{vq\_val} systems. \textbf{(b)} Equal-budget paired deltas (\spore{} gated minus Uniform): every 95\% CI crosses zero.}
+  \includegraphics[width=0.85\textwidth]{figures/vq2d_pareto.pdf}
+  \caption{Ego4D-VQ2D held-out ($n{=}209$, 35 unseen clips). \textbf{(a)} tAP@0.25 vs.\ search efficiency (\% frames skipped), with dashed reference lines for published supervised full-\texttt{vq\_val} systems. \textbf{(b)} Equal-budget paired deltas (\spore{} gated minus Uniform, query-level bootstrap 95\% CI): every CI crosses zero.}
   \label{fig:vq2d}
 \end{figure*}
 
 \begin{table}[t]
 \centering
-\caption{Ego4D-VQ2D (\texttt{heldout35}, $n{=}209$ valid). Published supervised baselines ($^*$) use \texttt{vq\_train} and full \texttt{vq\_val}.}
+\caption{Ego4D-VQ2D (\texttt{heldout35}, $n{=}209$ valid; \textbf{Succ} = Success@0.05). Main progression (top) and separate equal-budget $q{=}82$ \texttt{dino16} gating ablation (middle); bold denotes best within each block. Published supervised baselines ($^*$) use \texttt{vq\_train} and full \texttt{vq\_val}.}
 \label{tab:vq2d}
 \scriptsize
-\setlength{\tabcolsep}{2.4pt}
+\setlength{\tabcolsep}{1.9pt}
 \begin{tabular}{@{}l r r r r r r@{}}
 \toprule
 \textbf{System} & \textbf{tAP} & \textbf{stAP} & \textbf{Rec} & \textbf{Succ} & \textbf{Skip} & \textbf{Lat.} \\
@@ -200,8 +210,9 @@ Pre-P0+P1 & 0.0789 & 0.0358 & 12.06\% & 25.84\% & 89.3\% & 0.64\,s \\
 v1 P0+P1 & 0.0927 & 0.0450 & 16.25\% & 24.88\% & 85.8\% & 3.60\,s \\
 \textbf{v3 DINOv2-224} & \textbf{0.0971} & \textbf{0.0494} & \textbf{16.52\%} & \textbf{26.32\%} & 85.9\% & 4.80\,s \\
 Store-Only & 0.0554 & --- & --- & --- & \textbf{92.6\%} & \textbf{0.59\,s} \\
-Eq.\ SPORE & 0.0980 & 0.0575 & 14.07\% & 25.36\% & 86.0\% & 3.23\,s \\
-Eq.\ Uniform & 0.0999 & 0.0621 & 14.10\% & 26.32\% & 86.4\% & 3.28\,s \\
+\midrule
+Eq.\ SPORE (\texttt{dino16}) & 0.0980 & 0.0575 & 14.07\% & 25.36\% & 86.0\% & \textbf{3.23\,s} \\
+Eq.\ Uniform (\texttt{dino16}) & \textbf{0.0999} & \textbf{0.0621} & \textbf{14.10\%} & \textbf{26.32\%} & \textbf{86.4\%} & 3.28\,s \\
 \midrule
 \textit{SiamRCNN$^*$} & \textit{0.22} & \textit{0.15} & \textit{32.92\%} & \textit{43.24\%} & \textit{0\%} & \textit{5\,fps} \\
 \textit{VQLoC$^*$} & \textit{0.31} & \textit{0.22} & \textit{47.05\%} & \textit{55.89\%} & \textit{0\%} & \textit{5\,fps} \\
@@ -218,7 +229,7 @@ On 3 short local clips (22 queries vs.\ \textsc{YOLO-World-S} pseudo-GT, \texttt
 Because \dense{} stores only 5.95\,MiB/hr of FP16 embeddings, it keeps no persistent raw pixels (faces, screens, or bystanders) in the index, reducing exposure compared to JPEG archives (though embedding-inversion risks are non-zero). Deployments using the legacy split store (150.0--183.0\,MiB/hr) or Stage-2 Mode B archive (131.8\,MiB/hr JPEG $q{=}82$; 69.8\,MiB/hr WebP $q{=}70$) should enforce rolling TTL eviction; content-addressed evidence files unlink cleanly without rebuilding embeddings.
 
 \paragraph{Non-commercial and pretraining disclosures.}
-\spore{} / Chronicle source code is released under the \textbf{MIT License}. All evaluated encoders and VLMs are web-pretrained (no Ego4D training claimed, subject to standard web-scale overlap caveats). Two evaluated checkpoints carry non-permissive or gated licenses: \texttt{PE-Core-B-16} / \texttt{PE-Core-L-14-336} (Meta license; gated Hugging Face model card, verify terms before commercial use) and \texttt{VideoCLIP-XL-v2} (\texttt{cc-by-nc-sa-4.0}, non-commercial, with an unenumerated v2 data delta over v1). \texttt{V-JEPA 2} and \texttt{OpenCLIP} are MIT; \texttt{SigLIP 2} and \texttt{DINOv2} are Apache-2.0.
+\spore{} / Chronicle source code is released under the \textbf{MIT License}. All evaluated encoders and VLMs are web-pretrained (no Ego4D training claimed, subject to standard web-scale overlap caveats). Two evaluated checkpoints carry non-permissive or gated licenses: \texttt{PE-Core-B-16} / \texttt{PE-Core-L-14-336} (Meta license; gated Hugging Face model card, verify terms before commercial use) and \texttt{VideoCLIP-XL-v2} (\texttt{cc-by-nc-sa-4.0}, non-commercial, with an unenumerated v2 data delta over v1); \texttt{Qwen2.5-VL-3B} uses the Qwen Research License (verify model card terms for 3B), and \textsc{YOLO-World} weights follow their Ultralytics/upstream release license. \texttt{V-JEPA 2} and \texttt{OpenCLIP} are MIT; \texttt{SigLIP 2} and \texttt{DINOv2} are Apache-2.0.
 
 \paragraph{Threats to validity and future work.}
 First, \texttt{nlq\_heldout24} (24 clips) and \texttt{vq\_heldout35} (35 clips) are disjoint validation subsets, not full \texttt{nlq\_val}/\texttt{vq\_val}; we make no SOTA claims. Full \texttt{nlq\_val} evaluation and reconciling Ego4D v2.0 (4,554 queries) against \textsc{LTE}'s reported 5,462 remain blocked on external dataset access. Second, profiling clip \texttt{11aa6710} (450\,s) shows legacy full-capsule ingest takes 205.08\,s with MediaPipe vs.\ 135.74\,s without ($1.51{\times}$ faster) and 19.07\,s ($\sim$23.6$\rt$) for uniform 400-frame OpenCLIP; even \dense{} (17.93$\rt$) targets \emph{offline/batched indexing} (e.g., robot-fleet episode mining, post-hoc skill debriefs, assisted scrubbing at 73.8\% Any-Hit@32) rather than live always-on wearable memory. Third, closing the \textbf{Rank-1 (0.2284) $\to$ Any-Hit@32 (0.7382)} gap via training-free transductive ranking/graph consensus and testing native query-conditioned temporal encoders remain the primary focus for v2.
