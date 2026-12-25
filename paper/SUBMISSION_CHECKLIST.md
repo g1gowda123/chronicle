@@ -15,9 +15,9 @@
 - **AI Assistance Disclosure:** TechRxiv/IEEE policies ask authors to disclose generative AI assistance used for editing/drafting/coding if applicable — review TechRxiv's current submission form wording carefully and answer accurately.
 
 ## 2. Zenodo Software / Artifact Release (Separate DOI — Do FIRST so PDF can cite it if desired)
-1. Push the final commit on `research/spore-perception` to the canonical GitHub repository (`https://github.com/g1gowda123/chronicle` — currently linked in `spore_preprint.tex` and `CITATION.cff`; or confirm if you prefer `https://github.com/g1gowda123/spore-perception`).
-2. Link GitHub repo → **Zenodo** (`Settings → GitHub → Enable`), then create a GitHub release tag `v1.0.0-preprint` (MIT License for code).
-3. Record the minted software DOI (e.g., `10.5281/zenodo.xxxxxxx`) and paste it into the Reproducibility paragraph of [spore_preprint.tex](spore_preprint.tex), recompile, and upload the PDF to TechRxiv.
+1. **Done** — Pushed `research/spore-perception` (`33c52b8`) to the canonical GitHub repository (`https://github.com/g1gowda123/chronicle`).
+2. **Done** — Linked `g1gowda123/chronicle` → **Zenodo**, published release tag `v1.0.0-preprint` (MIT License for code).
+3. **Done** — Minted software DOI: `10.5281/zenodo.25631726` (`https://doi.org/10.5281/zenodo.25631726`), added to the Reproducibility paragraph of [spore_preprint.tex](spore_preprint.tex) and recompiled [spore_preprint.pdf](spore_preprint.pdf).
 4. Confirm the release includes **no** Ego4D video files, **no** restricted model weights (`PE-Core`, `VideoCLIP-XL-v2`), and **no** API keys — only MIT source code, JSON manifests, and figure scripts.
 
 ## 3. TechRxiv Upload Checks

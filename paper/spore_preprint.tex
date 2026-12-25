@@ -17,7 +17,7 @@
 
 \setlength{\parskip}{0pt}
 \setlength{\parindent}{1.1em}
-\setlength{\bibsep}{1.5pt plus 0.4pt}
+\setlength{\bibsep}{0.8pt plus 0.3pt}
 \setlength{\textfloatsep}{10pt plus 2pt minus 2pt}
 \setlength{\dbltextfloatsep}{10pt plus 2pt minus 2pt}
 \setlength{\intextsep}{8pt plus 2pt minus 2pt}
@@ -238,7 +238,8 @@ First, \texttt{nlq\_heldout24} (24 clips) and \texttt{vq\_heldout35} (35 clips) 
 Dense \texttt{PE-Core-L-14-336} indexing (\dense{}) achieves \textbf{0.4763 Any-Hit@5 (0.7382@32)}, \textbf{0.2284 Rank-1 Hit}, \textbf{0.1337 R@1@0.3}, and \textbf{0.0808 R@1@0.5} on \texttt{nlq\_heldout24} ($n{=}359$) at \textbf{5.95\,MiB/hr}, \textbf{17.93$\rt$} ingest, and \textbf{8.80\,ms/q} warm, without stored JPEGs or query-time MP4 seeks. It outperforms same-pipeline \texttt{PE-Core-B-16}, legacy \spore{} v3 + \texttt{Qwen2.5-VL-3B}, and Stage-2 \texttt{k5} on Any-Hit@5 and R@1@0.5. Together with the VQ2D/NLQ gating falsifications and the scoped Phase-2 recipe-screening table, our measurements favor compact single-encoder indexing, causal z-normalization, and late binding for offline egocentric video mining, and highlight Rank-1 disambiguation across the 0.7382 Any-Hit@32 ceiling as the next problem to solve.
 
 \paragraph{Reproducibility.}
-Disjoint split manifests (\texttt{sha256} prefixes: \texttt{nlq\_dev6 362a566b5a1aebcb}, \texttt{nlq\_heldout24 e11353ffed7adae1}, \texttt{vq\_dev15 709128bf254123c2}, \texttt{vq\_heldout35 f2ae26cd48e4705a}), freeze manifests, per-query bootstrap summaries (\texttt{benchmark\_summary.json}), and figure-generation code (\texttt{scripts/generate\_paper\_figures.py}) are archived in the project repository.
+{\emergencystretch=2em
+Disjoint split manifests (\texttt{sha256} prefixes: \texttt{nlq\_dev6} \texttt{362a566b5a1aebcb}, \texttt{nlq\_heldout24} \texttt{e11353ffed7adae1}, \texttt{vq\_dev15} \texttt{709128bf254123c2}, \texttt{vq\_heldout35} \texttt{f2ae26cd48e4705a}), freeze manifests, bootstrap summaries (\texttt{benchmark\_summary.json}), and figure scripts (\texttt{scripts/generate\_paper\_figures.py}) are archived at release \texttt{v1.0.0-preprint} (Zenodo DOI: \href{https://doi.org/10.5281/zenodo.25631726}{\texttt{10.5281/zenodo.25631726}}).\par}
 
 \paragraph{AI-Assistance Disclosure.}
 Large language model coding and editing assistants were used during software refactoring, experiment-harness scripting, figure/LaTeX typesetting, and language polishing. All experiments were executed locally on recorded hardware, every quantitative claim and confidence interval was verified directly against saved JSON artifacts, all cited references were manually verified against primary sources, and the human author takes full responsibility for the content of this preprint.
