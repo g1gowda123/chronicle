@@ -79,6 +79,22 @@ def fig_nlq_pareto(bs: dict, l14: dict) -> None:
     ax1.legend(loc="upper left", ncol=2, frameon=True, framealpha=0.94, fontsize=6.4, columnspacing=0.9, handletextpad=0.4)
 
     # Panel (b): Storage (MiB/hr, log scale) vs Any-Hit@5
+    v3_any = nlq["heldout24_v3"]["spore_any_hit"]
+    v3_idx = bs["storage_breakdown"]["nlq_30_clips"]["index_mib_per_hr"]
+    v3_tot = bs["storage_breakdown"]["nlq_30_clips"]["mib_per_hr"]
+    # Connect SPORE v3 index-only vs full split store (JSON + JPEGs)
+    ax2.plot([v3_idx, v3_tot], [v3_any, v3_any], ls="--", color="#d35400", lw=1.0, alpha=0.65, zorder=2)
+    ax2.scatter([v3_idx], [v3_any], facecolors="white", edgecolors="#d35400", marker="s", s=58, linewidths=1.3, zorder=4)
+    ax2.annotate(
+        f"SPORE v3\n(JSON index: {v3_idx:.0f})",
+        (v3_idx, v3_any),
+        xytext=(-14, -28),
+        textcoords="offset points",
+        fontsize=6.6,
+        color="#a04000",
+        ha="center",
+    )
+
     pts = [
         ("dense_l14\n(0 JPEGs, 8.8 ms)", 5.95, l14["summary"]["dense_l14_otsu30"]["any_hit_5"], "#8e44ad", "*", 175, (8, -6)),
         ("PE-Core-B-16\n(0 JPEGs)", 5.95, l14["summary"]["dense_b16_otsu30"]["any_hit_5"], "#2980b9", "D", 65, (8, -8)),
@@ -86,15 +102,15 @@ def fig_nlq_pareto(bs: dict, l14: dict) -> None:
         ("Unif. B-32\n(FP16 idx)", 2.98, enc_pareto["clip_b32"]["5"]["any_hit"], "#e67e22", "^", 65, (8, -8)),
         ("Stage-2 k5\n(WebP q70)", 69.8, bs["nlq_heldout24_mode_b_archive"]["codecs"]["webp_q70"]["k5_plus_b16"]["any_hit_5"], "#2c3e50", "o", 60, (-28, 14)),
         ("Stage-2 k5\n(JPEG q82)", 131.8, bs["nlq_heldout24_mode_b_archive"]["codecs"]["jpeg_q82"]["k5_plus_b16"]["any_hit_5"], "#34495e", "s", 60, (-18, -32)),
-        ("SPORE v3\n(split store)", bs["storage_breakdown"]["nlq_30_clips"]["mib_per_hr"], nlq["heldout24_v3"]["spore_any_hit"], "#d35400", "s", 65, (-28, -28)),
+        (f"SPORE v3\n(full store: {v3_tot:.0f})", v3_tot, v3_any, "#d35400", "s", 65, (-4, -28)),
     ]
     for label, x, y, c, m, s, (dx, dy) in pts:
         ax2.scatter([x], [y], c=c, marker=m, s=s, zorder=4, edgecolors="white", linewidths=0.5)
-        ax2.annotate(label, (x, y), xytext=(dx, dy), textcoords="offset points", fontsize=6.8, color="#222222")
+        ax2.annotate(label, (x, y), xytext=(dx, dy), textcoords="offset points", fontsize=6.6, color="#222222", ha="center" if "full store" in label else "left")
 
     ax2.set_xscale("log")
-    ax2.set_xlim(1.8, 340)
-    ax2.set_ylim(0.21, 0.54)
+    ax2.set_xlim(1.8, 360)
+    ax2.set_ylim(0.205, 0.54)
     ax2.set_xlabel("Persistent Storage per Video Hour (MiB/hr, log)")
     ax2.set_ylabel("Retrieval Any-Hit@5")
     ax2.set_title("(b) Storage-Recall Pareto (nlq_heldout24)")

@@ -6,7 +6,7 @@
 - **Author Name(s):** Replace `Chronicle / SPORE Author (g1gowda123)` in [spore_preprint.tex](spore_preprint.tex) with your **full legal name** (and add **ORCID iD** if you have one — TechRxiv recommends/requires it during submission).
 - **Affiliation:** Replace `Independent Researcher` with your institution/department if appropriate (e.g., university name).
 - **Email:** Verify `jeevangowdagm101@gmail.com` or swap to institutional email.
-- **Title:** `SPORE: What Actually Works for Training-Free Egocentric Video Indexing on an 8 GB Consumer GPU?`
+- **Title:** `SPORE: An Empirical Systems Study of Training-Free Egocentric Video Indexing`
 - **Primary Category (TechRxiv):** `Computing and Processing` → `Computer Vision and Pattern Recognition` (secondary: `Artificial Intelligence` / `Multimedia Systems`).
 - **Preprint Type:** Original research / Empirical systems & diagnostic study.
 - **License (Paper PDF):** `CC BY 4.0` (standard open preprint license — compatible with later arXiv v2 submission and peer-reviewed venues; check any venue policy if you plan a specific conference later).
