@@ -1,15 +1,34 @@
 # SPORE Perception
 
-> **Branch note:** `research/spore-perception` (also mirrored at [`g1gowda123/spore-perception`](https://github.com/g1gowda123/spore-perception.git)) hosts active perception research built on top of [`g1gowda123/chronicle`](https://github.com/g1gowda123/chronicle.git) (`main`).
+> **Published Preprint & Release:** [**Preprint v1 (Zenodo DOI: `10.5281/zenodo.25632068`)**](https://doi.org/10.5281/zenodo.25632068) · [**Code & Manifests (`v1.0.0-preprint`, DOI: `10.5281/zenodo.25631726`)**](https://doi.org/10.5281/zenodo.25631726) · [PDF](paper/spore_preprint.pdf)  
+> **Canonical branch:** `research/spore-perception` on [`g1gowda123/chronicle`](https://github.com/g1gowda123/chronicle.git).
 
-**Training-free, label-free sparse episodic memory for open-vocabulary egocentric VLM retrieval and late binding.**
+**Training-free, offline egocentric video indexing on an 8 GB consumer GPU.**
 
 [![Python](https://img.shields.io/badge/python-3.11%E2%80%933.13-blue)](https://www.python.org/)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
-[![Paper Draft](https://img.shields.io/badge/paper-SPORE_SUBMISSION-informational)](docs/research/SPORE_PAPER_SUBMISSION.md)
-[![Ego4D Benchmark](https://img.shields.io/badge/ego4d-NLQ%20%2B%20VQ2D-success)](docs/research/EGO4D_EVAL.md)
+[![Preprint DOI](https://img.shields.io/badge/Preprint-10.5281%2Fzenodo.25632068-blue)](https://doi.org/10.5281/zenodo.25632068)
+[![Code DOI](https://img.shields.io/badge/Code-10.5281%2Fzenodo.25631726-blue)](https://doi.org/10.5281/zenodo.25631726)
 
-**SPORE** (*Sparse Perception with Open-vocabulary Retrieval and Evidence*) follows a **perceive less, name later** design:
+### Headline Result (`dense_l14_otsu30`, `nlq_heldout24`, `n=359`)
+
+- **5.95 MiB/hr** persistent FP16 index (`400` uniform frames/clip with `PE-Core-L-14-336`, **0 stored JPEGs**, **0 query-time MP4 seeks**).
+- **17.93× real-time** ingest (`3,465.2 MB` peak VRAM) and **8.80 ms/query** warm latency.
+- **0.4763 Any-Hit@5** (**0.6713@16**, **0.7382@32**), **0.2284 Rank-1 Hit**, **0.1337 R@1 (tIoU ≥ 0.3)**, **0.0808 R@1 (tIoU ≥ 0.5)** via causal z-normalization + local Otsu (`vis_otsu_30_18`) boundary estimation.
+
+```bash
+# 1. Index a video into a zero-JPEG dense store (5.95 MiB/hr FP16)
+spore ingest clip.mp4 --dense --out runs/session/store.json
+
+# 2. Localize [start, end] moments in milliseconds
+spore localize runs/session/store.json "where did I put the cup?" --top-k 5
+```
+
+---
+
+## Legacy Two-Tier Architecture (`spore-eval-v3`)
+
+The original **SPORE** (*Sparse Perception with Open-vocabulary Retrieval and Evidence*) two-tier capsule store (`150.0–183.0 MiB/hr`, retained for VQ2D visual-crop routing and late-binding `YOLO-World` QA) follows a **perceive less, name later** design:
 
 1. **Offline ingest once, label-free (`~1.7–3×` real-time, `~3.3×` without MediaPipe, `O(1)`/min):** Retain compressed keyframes (`640 px`, JPEG `q=82`), build object-agnostic interaction capsules (`ObjectCapsule`, `ActionCapsule`, `SceneCapsule`) with GPU FP16 OpenCLIP + hysteresis eviction, and persist a compact two-tier split index (`index.json` + lazy `_evidence/` JPEGs at **`150.0–183.0 MiB/hr`**: `~25–26 MiB/hr` index + `~125–157 MiB/hr` JPEGs, bounded by densest-gap eviction).
 2. **Bind semantics at query time:** Feed `top-k` retrieved frames directly to a VLM with **zero detector calls** (`SporeQueryEngine.retrieve_contexts`, `0.071 s/q` via causal intra-clip z-fusion on multi-minute streams), run a budgeted open-vocabulary detector with cached text embeddings (`answer`), or localize arbitrary visual crops (`query_visual` with DINOv2 `ViT-S/14`, skipping OpenCLIP cleanly).

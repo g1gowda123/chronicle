@@ -1,7 +1,9 @@
-"""Composable Unix-style CLI for SPORE (`spore ingest|inspect|retrieve|ask`).
+"""Composable Unix-style CLI for SPORE (`spore ingest|inspect|retrieve|localize|ask`).
 
 Examples::
 
+    spore ingest clip.mp4 --dense --out runs/session/store.json
+    spore localize runs/session/store.json "where did I put the cup?" --top-k 5
     spore ingest clip.mp4 --out runs/session/store.json
     spore inspect runs/session/store.json
     spore retrieve runs/session/store.json "what is the person slicing?" --top-k 5
@@ -40,13 +42,16 @@ def _store_summary(store: CapsuleStore, store_path: Path | None = None) -> dict[
     }
 
 
-def _perception_from_args(args: argparse.Namespace) -> PerceptionConfig:
-    cfg = PerceptionConfig()
-    if getattr(args, "detector", None):
+def _perception_from_args(args: argparse.Namespace, *, dense: bool = False) -> PerceptionConfig:
+    if dense:
+        cfg = PerceptionConfig.dense_nlq(model=getattr(args, "model", "PE-Core-L-14-336"))
+    else:
+        cfg = PerceptionConfig()
+    if getattr(args, "detector", None) and args.detector != "auto":
         cfg.detector.backend = args.detector
-    if getattr(args, "hands", None):
+    if getattr(args, "hands", None) and args.hands != "auto":
         cfg.hands.backend = args.hands
-    if getattr(args, "embedder", None):
+    if getattr(args, "embedder", None) and args.embedder != "auto":
         cfg.embedder.backend = args.embedder
     return cfg
 
@@ -67,8 +72,13 @@ def cmd_ingest(args: argparse.Namespace) -> int:
     if not video.is_file():
         raise SystemExit(f"video not found: {video}")
     store_path = _resolve_store_path(args.out)
-    spore_cfg = SporeConfig(max_capsules=args.max_capsules)
-    perceiver = SporePerceiver(spore_cfg, _perception_from_args(args))
+    dense = bool(getattr(args, "dense", False))
+    spore_cfg = (
+        SporeConfig.dense_nlq(target_frames=args.target_frames)
+        if dense
+        else SporeConfig(max_capsules=args.max_capsules)
+    )
+    perceiver = SporePerceiver(spore_cfg, _perception_from_args(args, dense=dense))
     try:
         store = perceiver.ingest(str(video), max_frames=args.max_frames)
     finally:
@@ -119,6 +129,35 @@ def cmd_retrieve(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_localize(args: argparse.Namespace) -> int:
+    store_path = _resolve_store_path(args.store)
+    if not store_path.is_file():
+        raise SystemExit(f"SPORE store not found: {store_path}")
+    queries = _read_lines(args.query)
+    is_stream = args.query == "-"
+    store = CapsuleStore.load(store_path)
+    engine = SporeQueryEngine(
+        store,
+        SporeConfig.dense_nlq(),
+        _perception_from_args(args, dense=True),
+    )
+    try:
+        for q in queries:
+            moments = [
+                item.as_dict()
+                for item in engine.localize_moments(
+                    q,
+                    top_k=args.top_k,
+                    max_timestamp=args.at_time,
+                )
+            ]
+            payload = {"query": q, "moments": moments}
+            print(json.dumps(payload) if is_stream else json.dumps(payload, indent=2))
+    finally:
+        engine.close()
+    return 0
+
+
 def cmd_ask(args: argparse.Namespace) -> int:
     store_path = _resolve_store_path(args.store)
     if not store_path.is_file():
@@ -163,6 +202,9 @@ def build_parser() -> argparse.ArgumentParser:
     ingest.add_argument("--out", required=True, help="output store.json path or directory")
     ingest.add_argument("--max-frames", type=int, default=None)
     ingest.add_argument("--max-capsules", type=int, default=300)
+    ingest.add_argument("--dense", action="store_true", help="zero-JPEG dense scene-embedding index (PE-Core)")
+    ingest.add_argument("--target-frames", type=int, default=400, help="uniform frames to sample in --dense mode")
+    ingest.add_argument("--model", default="PE-Core-L-14-336", help="encoder model for --dense mode")
     ingest.add_argument("--monolithic", action="store_true", help="write single JSON instead of split store")
     _add_backend_flags(ingest)
     ingest.set_defaults(func=cmd_ingest)
@@ -179,6 +221,15 @@ def build_parser() -> argparse.ArgumentParser:
     retrieve.add_argument("--chronological", action="store_true")
     _add_backend_flags(retrieve)
     retrieve.set_defaults(func=cmd_retrieve)
+
+    localize = sub.add_parser("localize", help="localize [start, end] moments via dense z-curve + visual Otsu")
+    localize.add_argument("store", help="path to store.json or store directory")
+    localize.add_argument("query", help="query text, or '-' to read one query per line from stdin (JSONL)")
+    localize.add_argument("--top-k", type=int, default=5)
+    localize.add_argument("--at-time", type=float, default=None)
+    localize.add_argument("--model", default="PE-Core-L-14-336", help="encoder model matching dense store")
+    _add_backend_flags(localize)
+    localize.set_defaults(func=cmd_localize)
 
     ask = sub.add_parser("ask", help="query a CapsuleStore with late-binding perception")
     ask.add_argument("store", help="path to store.json or store directory")

@@ -106,3 +106,63 @@ def test_localize_moments_matches_direct_otsu_utils_and_respects_max_timestamp()
 
     early = engine.localize_moments("red cup", top_k=3, max_timestamp=10.0)
     assert all(m.peak <= 10.0 for m in early)
+
+
+def test_spore_cli_dense_ingest_and_localize_roundtrip(tmp_path, capsys) -> None:
+    import json
+
+    import cv2
+
+    from chronicle.perception.spore_cli import main as spore_main
+
+    video_path = tmp_path / "dense_demo.mp4"
+    fourcc = cv2.VideoWriter_fourcc(*"mp4v")
+    writer = cv2.VideoWriter(str(video_path), fourcc, 2.0, (48, 32))
+    assert writer.isOpened()
+    for idx in range(16):
+        frame = np.zeros((32, 48, 3), dtype=np.uint8)
+        if 6 <= idx <= 9:
+            frame[:, :, 2] = 230  # red moment
+        else:
+            frame[:, :, 0] = 200
+        writer.write(frame)
+    writer.release()
+
+    store_path = tmp_path / "dense_store" / "store.json"
+    rc = spore_main(
+        [
+            "ingest",
+            str(video_path),
+            "--dense",
+            "--target-frames",
+            "16",
+            "--embedder",
+            "color",
+            "--out",
+            str(store_path),
+        ]
+    )
+    assert rc == 0
+    ingest_out = json.loads(capsys.readouterr().out)
+    assert ingest_out["scenes"] == 16
+    assert ingest_out["contexts"] == 0
+    assert ingest_out["capsules"] == 0
+
+    rc2 = spore_main(
+        [
+            "localize",
+            str(store_path),
+            "red cup",
+            "--top-k",
+            "2",
+            "--embedder",
+            "color",
+        ]
+    )
+    assert rc2 == 0
+    loc_out = json.loads(capsys.readouterr().out)
+    assert loc_out["query"] == "red cup"
+    assert len(loc_out["moments"]) >= 1
+    m0 = loc_out["moments"][0]
+    assert m0["start"] <= m0["peak"] <= m0["end"]
+    assert m0["reasons"] == ["dense_scene_z", "vis_otsu"]
